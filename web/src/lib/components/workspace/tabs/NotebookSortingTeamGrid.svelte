@@ -16,8 +16,16 @@
 	let { team, isSubmitted }: Props = $props();
 
 	const devStatus = $derived(team.notebookDevelopmentStatus);
+	// The server holds this too, wherever access control lets it tell who is asking.
+	const canClearStatus = $derived(app.getCurrentUser()?.role === 'judge_advisor');
 	// A link is reason enough to offer the rubric, so this is not the same as "submitted".
 	const canScoreNotebook = $derived(canEnterNotebookRubric(team));
+
+	const statusOptions: { status: NotebookDevelopmentStatus; label: string }[] = [
+		{ status: 'fully_developed', label: m.fully_developed_notebook_status() },
+		{ status: 'developing', label: m.developing_notebook_status() },
+		{ status: 'not_submitted', label: m.not_submitted_notebook_status() }
+	];
 
 	// Function to update notebook development status
 	async function updateNotebookStatus(notebookDevelopmentStatus: NotebookDevelopmentStatus) {
@@ -111,36 +119,34 @@
 	{/if}
 
 	<div class="flex flex-col gap-2">
-		<label class="flex items-center gap-2">
-			<input
-				type="radio"
-				checked={devStatus === 'fully_developed'}
-				value="fully_developed"
-				class="mt-0.5 mr-2 rounded border-gray-300 sm:mt-0"
-				onchange={() => updateNotebookStatus('fully_developed')}
-			/>
-			<span class="text-sm text-gray-700">{m.fully_developed_notebook_status()}</span>
-		</label>
-		<label class="flex items-center gap-2">
-			<input
-				type="radio"
-				checked={devStatus === 'developing'}
-				value="developing"
-				class="mt-0.5 mr-2 rounded border-gray-300 sm:mt-0"
-				onchange={() => updateNotebookStatus('developing')}
-			/>
-			<span class="text-sm text-gray-700">{m.developing_notebook_status()}</span>
-		</label>
-		<label class="flex items-center gap-2">
-			<input
-				type="radio"
-				checked={devStatus === 'not_submitted'}
-				value="not_submitted"
-				class="mt-0.5 mr-2 rounded border-gray-300 sm:mt-0"
-				onchange={() => updateNotebookStatus('not_submitted')}
-			/>
-			<span class="text-sm text-gray-700">{m.not_submitted_notebook_status()}</span>
-		</label>
+		{#each statusOptions as option (option.status)}
+			<div class="flex items-center gap-2">
+				<label class="flex min-w-0 flex-1 items-center gap-2">
+					<input
+						type="radio"
+						checked={devStatus === option.status}
+						value={option.status}
+						class="mt-0.5 mr-2 rounded border-gray-300 sm:mt-0"
+						onchange={() => updateNotebookStatus(option.status)}
+					/>
+					<span class="text-sm text-gray-700">{option.label}</span>
+				</label>
+				<!-- A radio cannot be unticked, so a mistaken tap needs its own way back to
+				     undetermined. Only a Judge Advisor gets one. Beside the choice rather than below it, so appearing moves nothing
+				     else on the card. -->
+				{#if canClearStatus && devStatus === option.status}
+					<button
+						type="button"
+						onclick={() => updateNotebookStatus('undetermined')}
+						class="shrink-0 text-xs leading-5 text-gray-500 underline hover:text-gray-700 active:text-gray-900"
+						title={m.clear_notebook_status_title()}
+						aria-label={m.clear_notebook_status_label({ teamNumber: team.number })}
+					>
+						{m.clear_notebook_status()}
+					</button>
+				{/if}
+			</div>
+		{/each}
 
 		<label class="mt-1 flex items-center gap-2 border-t border-gray-100 pt-2">
 			<input

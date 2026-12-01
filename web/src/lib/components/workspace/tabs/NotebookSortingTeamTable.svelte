@@ -17,6 +17,10 @@
 
 	let { teams, submittedNotebookRubricsOfCurrentJudge }: Props = $props();
 
+	// Only a Judge Advisor can put a sorted notebook back to undetermined. The server holds
+	// this too, wherever access control lets it tell who is asking.
+	const canClearStatus = $derived(app.getCurrentUser()?.role === 'judge_advisor');
+
 	const { registerScrollContainer, scrollLeft, scrollRight } = scrollSync();
 
 	// Function to update notebook development status
@@ -119,7 +123,7 @@
 								class:border-yellow-500={devStatus === 'developing'}
 								class:border-gray-500={devStatus === 'not_submitted'}
 							>
-								<option value="undetermined">{m.undetermined_notebook_status()}</option>
+								<option value="undetermined" disabled={!canClearStatus}>{m.undetermined_notebook_status()}</option>
 								<option value="fully_developed">{m.fully_developed_notebook_status()}</option>
 								<option value="developing">{m.developing_notebook_status()}</option>
 								<option value="not_submitted">{m.not_submitted_notebook_status()}</option>

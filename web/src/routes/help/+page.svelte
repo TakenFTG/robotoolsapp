@@ -163,6 +163,11 @@
 										<ul class="mt-2 ml-4 list-disc space-y-2 text-sm leading-relaxed">
 											<li>Fully Developed is required for the Design, Innovate and Excellence Awards.</li>
 											<li>
+												Marked one by mistake? Pick the right category, or if it hasn't been looked at yet, ask the Judge Advisor. Only they
+												can put it back to unsorted, with <strong>Clear</strong> beside its category or <strong>Undetermined</strong> in the column
+												view.
+											</li>
+											<li>
 												Tick <strong>Submitted with a Season Summary</strong> as you scan. GRSF asks for those notebooks to be scored first,
 												so they get an <strong class="text-blue-700">SS</strong> badge and the lists put them at the top. It only records that
 												a summary is there; summaries are never scored.
@@ -428,8 +433,9 @@
 							<h3 class="mb-2 text-xl font-semibold">After the awards are decided</h3>
 							<p class="mb-2 leading-relaxed text-gray-700">
 								<strong>Export results</strong> first. It saves a record of the outcome (no scores or judge notes) that you can print to
-								PDF. Then <strong>Destroy judging data</strong> deletes everything, including rubrics, notes, photos and links. The judging guidelines
-								require this before the award ceremony, and it can't be undone.
+								PDF. The same screen downloads notebook sorting as a spreadsheet: each team's status, Season Summary, notebook link and
+								absence. Then <strong>Destroy judging data</strong> deletes everything, including rubrics, notes, photos and links. The judging
+								guidelines require this before the award ceremony, and it can't be undone.
 							</p>
 							<p class="text-sm leading-relaxed text-gray-600">
 								An event nobody opens for seven days is deleted automatically, with a warning email on the sixth.

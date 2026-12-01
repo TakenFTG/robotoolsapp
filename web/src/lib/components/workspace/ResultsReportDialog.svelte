@@ -4,6 +4,7 @@
 	import Dialog from '$lib/components/dialog/Dialog.svelte';
 	import XmarkIcon from '$lib/icon/XmarkIcon.svelte';
 	import { getJudgedAwardWinners } from '$lib/award.svelte';
+	import { notebookSortingToCsv } from '$lib/notebook-sorting-export';
 
 	/**
 	 * The record that outlives the event.
@@ -45,6 +46,18 @@
 	function print() {
 		window.print();
 	}
+
+	function downloadNotebookSorting() {
+		// Excel only reads a CSV as UTF-8 when it starts with a byte order mark, and team
+		// names are not always plain ASCII.
+		const blob = new Blob(['\uFEFF', notebookSortingToCsv(Object.values(teams))], { type: 'text/csv;charset=utf-8' });
+		const url = URL.createObjectURL(blob);
+		const anchor = document.createElement('a');
+		anchor.href = url;
+		anchor.download = `${(app.getEventName() ?? 'judging').replace(/[^\w-]+/g, '-')}-notebook-sorting.csv`;
+		anchor.click();
+		URL.revokeObjectURL(url);
+	}
 </script>
 
 <Dialog open={true} onClose={() => dialogs.closeDialog()} innerContainerClass="max-w-3xl p-4!">
@@ -65,6 +78,17 @@
 					<XmarkIcon size={18} />
 				</button>
 			</div>
+		</div>
+
+		<!-- Separate from the printed record: a spreadsheet is what notebook sorting is useful as. -->
+		<div class="mb-4 flex shrink-0 items-center justify-between gap-3 rounded-lg bg-gray-50 p-3 print:hidden">
+			<div>
+				<h4 class="text-sm font-medium text-gray-900">{m.notebook_sorting_title()}</h4>
+				<p class="text-xs text-gray-600">{m.notebook_sorting_export_description()}</p>
+			</div>
+			<button type="button" class="lightweight tiny shrink-0" disabled={Object.keys(teams).length === 0} onclick={downloadNotebookSorting}>
+				{m.notebook_sorting_export_csv()}
+			</button>
 		</div>
 
 		<div class="min-h-0 flex-1 overflow-auto pr-1 print:overflow-visible">

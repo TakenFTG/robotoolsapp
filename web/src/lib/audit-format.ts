@@ -1,4 +1,5 @@
 import { m } from '$lib/paraglide/messages.js';
+import { toCsv } from './csv';
 import type { AuditAction, AuditEntry } from '@robotools.app/protocol/src/audit';
 import type { NotebookDevelopmentStatus } from '@robotools.app/protocol/src/team';
 
@@ -187,18 +188,6 @@ export function auditEntryExtras(entry: AuditEntry): string[] {
 	return extras;
 }
 
-/**
- * A cell that is safe to open in a spreadsheet.
- *
- * Names and notes are typed by people in the room, and a spreadsheet treats a cell that
- * starts with `=`, `+`, `-` or `@` as a formula. Prefixing those with an apostrophe keeps
- * an exported record a record.
- */
-function csvCell(value: string): string {
-	const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-	return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-}
-
 /** The log as CSV, oldest first, for keeping after the event. */
 export function auditEntriesToCsv(entries: readonly AuditEntry[]): string {
 	const header = ['Time', 'Who', 'Role', 'Verified', 'Device', 'Action', 'Team', 'Award', 'Description', 'Details'];
@@ -216,5 +205,5 @@ export function auditEntriesToCsv(entries: readonly AuditEntry[]): string {
 			describeAuditEntry(entry),
 			auditEntryExtras(entry).join('; ')
 		]);
-	return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
+	return toCsv([header, ...rows]);
 }
