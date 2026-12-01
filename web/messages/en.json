@@ -630,6 +630,8 @@
 	"event_nickname_placeholder": "e.g. Nationals MS",
 	"event_nickname_save": "Save",
 	"event_nickname_rename": "Rename",
+	"ref_event_shared_nickname_message": "A short name for {name}, shown to every ref in their list of events. Leave it empty to use the full name.",
+	"ref_event_nickname_not_open": "That event is no longer open, or you are no longer its Head Referee. Open it and try again.",
 	"ref_event_nickname_message": "A short name for {name}, shown only on this device. Leave it empty to use the full name.",
 	"join_existing_event": "Join by link",
 	"paste_judges_room_link": "Paste the Judges' Room link:",

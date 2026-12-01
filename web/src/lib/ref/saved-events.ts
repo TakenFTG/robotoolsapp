@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RefereeRoleSchema, RefRoomIdSchema } from '@robotools.app/protocol/src/ref';
+import { EventNicknameSchema } from '@robotools.app/protocol/src/event';
 import { AuthTokenSchema } from '@robotools.app/protocol/src/access';
 
 /**
@@ -9,7 +10,7 @@ import { AuthTokenSchema } from '@robotools.app/protocol/src/access';
  * and an HS comp say, and each event is its own ref room with its own link. The list keeps
  * them all so opening the second link does not lose the first.
  *
- * The event name, the ref's name and role are copied in when the room is opened, only so
+ * The event name, the Head Ref's nickname for it, the ref's name and role are copied in when the room is opened, only so
  * the list has something to show before connecting. The room is always the authority.
  */
 
@@ -22,7 +23,12 @@ export const SavedRefEventSchema = z.object({
 	refName: z.string().nullable(),
 	role: RefereeRoleSchema.nullable(),
 	/**
-	 * A short name this device gives the event, for the list. Official names run long and
+	 * The short name the Head Ref gave the event for every ref, as this device last saw it.
+	 * Absent in lists saved before Head Refs could set one.
+	 */
+	sharedNickname: EventNicknameSchema.nullable().catch(null),
+	/**
+	 * A short name this device gives the event, for the list, until the Head Ref sets one. Official names run long and
 	 * the part that tells an MS and an HS event apart is at the end, where it is cut off.
 	 * Absent in lists saved before nicknames existed.
 	 */
@@ -61,7 +67,16 @@ export function readSavedEvents(listJson: string | null, legacyPermitJson: strin
 			const authToken = AuthTokenSchema.safeParse(raw?.authToken);
 			if (roomId.success && authToken.success) {
 				return [
-					{ roomId: roomId.data, authToken: authToken.data, eventName: null, refName: null, role: null, nickname: null, lastOpenedAt: 0 }
+					{
+						roomId: roomId.data,
+						authToken: authToken.data,
+						eventName: null,
+						refName: null,
+						role: null,
+						sharedNickname: null,
+						nickname: null,
+						lastOpenedAt: 0
+					}
 				];
 			}
 		} catch {
@@ -88,7 +103,8 @@ export function upsertLink(events: SavedRefEvent[], link: RefLink, now: number):
 		// A different link may belong to a different person, so their name is not carried over.
 		refName: sameToken ? (existing?.refName ?? null) : null,
 		role: sameToken ? (existing?.role ?? null) : null,
-		// The nickname names the event, not the person, so it survives a new link.
+		// Nicknames name the event, not the person, so they survive a new link.
+		sharedNickname: existing?.sharedNickname ?? null,
 		nickname: existing?.nickname ?? null,
 		lastOpenedAt: now
 	};
@@ -99,7 +115,7 @@ export function upsertLink(events: SavedRefEvent[], link: RefLink, now: number):
 export function describeEvent(
 	events: SavedRefEvent[],
 	roomId: string,
-	details: Pick<SavedRefEvent, 'eventName' | 'refName' | 'role'>
+	details: Pick<SavedRefEvent, 'eventName' | 'sharedNickname' | 'refName' | 'role'>
 ): SavedRefEvent[] {
 	return events.map((event) => (event.roomId === roomId ? { ...event, ...details } : event));
 }
@@ -108,6 +124,11 @@ export function describeEvent(
 export function nameEvent(events: SavedRefEvent[], roomId: string, nickname: string | null): SavedRefEvent[] {
 	const trimmed = nickname?.trim().slice(0, REF_EVENT_NICKNAME_MAX_LENGTH) || null;
 	return events.map((event) => (event.roomId === roomId ? { ...event, nickname: trimmed } : event));
+}
+
+/** The short name to show for an event: the Head Ref's, or else this device's own. */
+export function shownNickname(event: SavedRefEvent): string | null {
+	return event.sharedNickname ?? event.nickname;
 }
 
 export function removeEvent(events: SavedRefEvent[], roomId: string): SavedRefEvent[] {

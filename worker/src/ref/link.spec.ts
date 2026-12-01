@@ -196,6 +196,7 @@ describe('linking a ref room to Judges Rooms', { timeout: 30_000 }, () => {
 				onIncidentSaved: () => {},
 				onIncidentRemoved: () => {},
 				onRefereesUpdate: () => {},
+				onEventNicknameUpdate: () => {},
 				onTeamsUpdate: (input) => void received.teams.push(input),
 				onLinkedDivisionsUpdate: (input) => void received.linked.push(input)
 			})

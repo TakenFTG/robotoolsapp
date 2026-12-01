@@ -20,6 +20,7 @@ import {
 	type RefTeam,
 	type RefMatchesSnapshot
 } from '@robotools.app/protocol/src/ref';
+import { EventNicknameSchema } from '@robotools.app/protocol/src/event';
 import { JudgeEmailSchema, MAX_ACCESS_LINK_EMAILS_PER_SEND } from '@robotools.app/protocol/src/email';
 import { SEND_CONCURRENCY, claimSendWindow, mapWithConcurrency, recordSend } from '../email/throttle';
 import type { AppDatabase } from '../runtime/storage';
@@ -32,6 +33,7 @@ import {
 	getIncidents,
 	getLinkedDivisions,
 	getRefEvent,
+	getRefEventNickname,
 	getRefereeRow,
 	getRefereeRows,
 	getReferees,
@@ -41,6 +43,7 @@ import {
 	replaceRefTeams,
 	rotateRefereeToken,
 	saveIncident,
+	setRefEventNickname,
 	updateReferee,
 	type RefereeRow
 } from './store';
@@ -130,6 +133,7 @@ export const refServerRouter = w.router({
 			}
 			return {
 				event,
+				eventNickname: await getRefEventNickname(ctx.db),
 				self: { refereeId: self.id, name: self.name, role: self.role },
 				referees: await getReferees(ctx.db),
 				teams: await ctx.ops.teams(),
@@ -301,6 +305,17 @@ export const refServerRouter = w.router({
 	},
 
 	event: {
+		/** Give the event a short name for every ref's event list, or clear it with null. */
+		setNickname: w.procedure
+			.input(z.object({ nickname: EventNicknameSchema.nullable() }))
+			.output(z.object({ nickname: EventNicknameSchema.nullable() }))
+			.mutation(async ({ ctx, input, session }) => {
+				await requireHeadReferee(ctx);
+				const nickname = await setRefEventNickname(ctx.db, input.nickname);
+				void session.broadcast<RefClientRouter>().onEventNicknameUpdate.mutation({ nickname });
+				return { nickname };
+			}),
+
 		/** For late registrations: replace the team list. Incidents are kept. */
 		replaceTeams: w.procedure.input(z.object({ teams: z.array(RefTeamSchema).max(2000) })).mutation(async ({ ctx, input, session }) => {
 			await requireHeadReferee(ctx);

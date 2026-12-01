@@ -459,6 +459,10 @@
 							severity and rule, add a short note and tap <strong>Save</strong>. Every ref sees every note as it comes in.
 						</p>
 						<p class="leading-relaxed text-gray-700">
+							Head Referees can give a long event name a short <strong>nickname</strong>: open the event, tap <strong>Events</strong>, then
+							<strong>Rename</strong>. Every ref sees it in their list of events, with the full name underneath.
+						</p>
+						<p class="leading-relaxed text-gray-700">
 							The Judge Advisor can see ref notes when the judging room is linked. Tick <strong>Refs only</strong> for anything that's only
 							useful on the field; those notes are never shared with judges. The
 							<a href={asset('/guides/refs-quick-guide.pdf')} target="_blank" rel="noopener" class={linkClass}>referees' quick guide</a>

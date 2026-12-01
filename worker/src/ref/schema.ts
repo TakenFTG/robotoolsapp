@@ -8,9 +8,11 @@ import { sqliteTable, integer, text, index, uniqueIndex } from 'drizzle-orm/sqli
  * what the design allows to cross.
  */
 
-/** One row: the event this room covers. Written once, when the room is created. */
+/** One row: the event this room covers. The event itself is written once, when the room is created. */
 export const refMetadata = sqliteTable('RefMetadata', {
 	eventName: text('eventName').notNull(),
+	/** Short name for the event list, set by a Head Ref; null shows eventName. */
+	eventNickname: text('eventNickname'),
 	program: text('program', { enum: ['V5RC', 'VIQRC', 'VURC'] }).notNull(),
 	robotEventsSku: text('robotEventsSku'),
 	robotEventsEventId: integer('robotEventsEventId'),

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { initWRPC } from '@robotools.app/wrpc/client';
+import { EventNicknameSchema } from '@robotools.app/protocol/src/event';
 import { IncidentSchema, LinkedDivisionSchema, RefereeSchema, RefTeamSchema } from '@robotools.app/protocol/src/ref';
 
 /**
@@ -12,6 +13,7 @@ export type RefClientRouterHandlers = {
 	onIncidentSaved: (input: z.infer<typeof IncidentSchema>) => void | Promise<void>;
 	onIncidentRemoved: (input: { id: string }) => void | Promise<void>;
 	onRefereesUpdate: (input: z.infer<typeof RefereeSchema>[]) => void | Promise<void>;
+	onEventNicknameUpdate: (input: { nickname: string | null }) => void | Promise<void>;
 	onTeamsUpdate: (input: z.infer<typeof RefTeamSchema>[]) => void | Promise<void>;
 	onLinkedDivisionsUpdate: (input: z.infer<typeof LinkedDivisionSchema>[]) => void | Promise<void>;
 };
@@ -27,6 +29,9 @@ export function buildRefClientRouter(handlers: RefClientRouterHandlers) {
 		}),
 		onRefereesUpdate: w.procedure.input(z.array(RefereeSchema)).mutation(async ({ input }) => {
 			await handlers.onRefereesUpdate(input);
+		}),
+		onEventNicknameUpdate: w.procedure.input(z.object({ nickname: EventNicknameSchema.nullable() })).mutation(async ({ input }) => {
+			await handlers.onEventNicknameUpdate(input);
 		}),
 		onTeamsUpdate: w.procedure.input(z.array(RefTeamSchema)).mutation(async ({ input }) => {
 			await handlers.onTeamsUpdate(input);

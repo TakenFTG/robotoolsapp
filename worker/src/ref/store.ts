@@ -42,6 +42,24 @@ export async function getRefEvent(db: AppDatabase): Promise<RefEvent | null> {
 	};
 }
 
+/** The Head Ref's short name for the event, or null when there is none. */
+export async function getRefEventNickname(db: AppDatabase): Promise<string | null> {
+	return (await getRefMetadata(db))?.eventNickname ?? null;
+}
+
+/**
+ * Store the event's short name, or clear it with null, and return what was stored.
+ *
+ * As in a Judges' Room, a nickname the same as the event's own name is no nickname:
+ * showing the same long name twice in the list helps nobody.
+ */
+export async function setRefEventNickname(db: AppDatabase, nickname: string | null): Promise<string | null> {
+	const row = await getRefMetadata(db);
+	const stored = nickname && nickname !== row?.eventName ? nickname : null;
+	await db.update(refMetadata).set({ eventNickname: stored });
+	return stored;
+}
+
 /**
  * Set up a new ref room: its event, its teams and its first Head Ref.
  *

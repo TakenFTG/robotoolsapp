@@ -21,6 +21,7 @@ import {
 	type RefTeam
 } from '@robotools.app/protocol/src/ref';
 import type { RefServerRouter } from '@robotools.app/worker/src/ref/router';
+import { EVENT_NICKNAME_MAX_LENGTH } from '@robotools.app/protocol/src/event';
 import { buildRefClientRouter, type RefClientRouter } from './ref-client-router-def';
 import { generateUUID } from '$lib/utils.svelte';
 import { SvelteURL } from 'svelte/reactivity';
@@ -126,6 +127,8 @@ function closeReasonMessage(reason: RefCloseReason): string {
 export class RefApp {
 	phase: RefPhase = $state('loading');
 	event: RefEvent | null = $state(null);
+	/** The Head Ref's short name for the open event, the same for every ref. */
+	eventNickname: string | null = $state(null);
 	self: RefSelf | null = $state(null);
 	referees: Referee[] = $state([]);
 	teams: RefTeam[] = $state([]);
@@ -158,6 +161,10 @@ export class RefApp {
 				this.self = { refereeId: me.id, name: me.name, role: me.role };
 				this.rememberDetails();
 			}
+		},
+		onEventNicknameUpdate: ({ nickname }) => {
+			this.eventNickname = nickname;
+			this.rememberDetails();
 		},
 		onTeamsUpdate: (teams) => {
 			this.teams = teams;
@@ -352,6 +359,22 @@ export class RefApp {
 		return !!this.event?.robotEventsEventId || this.linkedDivisions.length > 0;
 	}
 
+	/** Set the open event's short name for every ref, or clear it with an empty name. Head Refs only. */
+	async setSharedNickname(nickname: string): Promise<void> {
+		const roomId = this.permit?.roomId;
+		const trimmed = nickname.trim().slice(0, EVENT_NICKNAME_MAX_LENGTH).trim() || null;
+		const saved = await this.wrpc.event.setNickname.mutation({ nickname: trimmed });
+		// Another event may have been opened while this was being saved.
+		if (!roomId || roomId !== this.permit?.roomId) {
+			return;
+		}
+		this.eventNickname = saved.nickname;
+		this.rememberDetails();
+		// This device's own name was offered as the starting point, so it has been replaced;
+		// left behind, it would come back when the shared name is cleared.
+		this.setDeviceNickname(roomId, null);
+	}
+
 	async replaceTeams(teams: RefTeam[]): Promise<void> {
 		await this.wrpc.event.replaceTeams.mutation({ teams });
 	}
@@ -400,6 +423,7 @@ export class RefApp {
 	private async loadKit(): Promise<void> {
 		const kit = await this.wrpc.session.join.mutation();
 		this.event = kit.event;
+		this.eventNickname = kit.eventNickname;
 		this.self = kit.self;
 		this.referees = kit.referees;
 		this.teams = kit.teams;
@@ -467,6 +491,7 @@ export class RefApp {
 
 	private clearState(): void {
 		this.event = null;
+		this.eventNickname = null;
 		this.self = null;
 		this.referees = [];
 		this.teams = [];
@@ -488,8 +513,11 @@ export class RefApp {
 		this.leaving = false;
 	}
 
-	/** Give a saved event a short name on this device, or clear it with an empty name. */
-	setEventNickname(roomId: string, nickname: string | null): void {
+	/**
+	 * Give a saved event a short name on this device only, or clear it with an empty name.
+	 * Shown only while the Head Ref has not named the event for everyone.
+	 */
+	setDeviceNickname(roomId: string, nickname: string | null): void {
 		// Not saveEvents: that re-sorts by last opened, which naming an event does not change.
 		this.savedEvents = nameEvent(this.savedEvents, roomId, nickname);
 		writeStorage(EVENTS_KEY, JSON.stringify(this.savedEvents));
@@ -528,6 +556,7 @@ export class RefApp {
 		this.saveEvents(
 			describeEvent(this.savedEvents, this.permit.roomId, {
 				eventName: this.event.eventName,
+				sharedNickname: this.eventNickname,
 				refName: this.self.name,
 				role: this.self.role
 			})

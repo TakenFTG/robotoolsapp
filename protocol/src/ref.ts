@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AuthTokenSchema } from './access';
 import { ProgramSchema } from './award';
 import { EmailCapabilitySchema, EmailSendOutcomeSchema, JudgeEmailSchema } from './email';
+import { EventNicknameSchema } from './event';
 import { MatchSummarySchema } from './matches';
 
 /**
@@ -274,6 +275,8 @@ export type JudgeRefNotes = z.infer<typeof JudgeRefNotesSchema>;
 /** Everything a ref needs on joining, in one round trip. */
 export const RefJoiningKitSchema = z.object({
 	event: RefEventSchema,
+	/** The Head Ref's short name for the event, shown to every ref; null shows the event name. */
+	eventNickname: EventNicknameSchema.nullable(),
 	self: RefSelfSchema,
 	referees: z.array(RefereeSchema),
 	teams: z.array(RefTeamSchema),

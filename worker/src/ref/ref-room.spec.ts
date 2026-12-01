@@ -18,7 +18,7 @@ import type { WRPCClient } from '@robotools.app/wrpc/client';
  * pieces are joined — who gets let in, who hears about what, and what a removed ref sees.
  */
 
-type Received = { saved: Incident[]; removed: string[]; refereeUpdates: number };
+type Received = { saved: Incident[]; removed: string[]; refereeUpdates: number; nicknames: (string | null)[] };
 
 type Connected = {
 	client: WebsocketClient<RefClientRouter>;
@@ -84,7 +84,7 @@ describe('ref room over the network', () => {
 	}
 
 	function connect(roomId: string, authToken: string | null): Connected {
-		const received: Received = { saved: [], removed: [], refereeUpdates: 0 };
+		const received: Received = { saved: [], removed: [], refereeUpdates: 0, nicknames: [] };
 		let resolveClosed: (value: { code: number; reason: string }) => void = () => {};
 		const closed = new Promise<{ code: number; reason: string }>((resolve) => (resolveClosed = resolve));
 
@@ -92,6 +92,7 @@ describe('ref room over the network', () => {
 			onIncidentSaved: (incident) => void received.saved.push(incident),
 			onIncidentRemoved: ({ id }) => void received.removed.push(id),
 			onRefereesUpdate: () => void received.refereeUpdates++,
+			onEventNicknameUpdate: ({ nickname }) => void received.nicknames.push(nickname),
 			onTeamsUpdate: () => {},
 			onLinkedDivisionsUpdate: () => {}
 		});
@@ -192,6 +193,32 @@ describe('ref room over the network', () => {
 
 		await head.wrpc.incidents.remove.mutation({ id });
 		await eventually(() => expect(field.received.removed).toContain(id));
+	});
+
+	it('lets only a Head Ref name the event, and tells every ref', async () => {
+		const { roomId, authToken } = await createRoom();
+		const head = connect(roomId, authToken);
+		expect((await head.wrpc.session.join.mutation()).eventNickname).toBeNull();
+
+		const ray = await head.wrpc.referees.add.mutation({ name: 'Ray', role: 'referee', email: null });
+		const { authToken: rayToken } = await head.wrpc.referees.getLink.query({ refereeId: ray.id });
+		const field = connect(roomId, rayToken);
+		await field.wrpc.session.join.mutation();
+
+		await expect(field.wrpc.event.setNickname.mutation({ nickname: 'Mine' })).rejects.toThrow('Only a Head Referee');
+
+		expect(await head.wrpc.event.setNickname.mutation({ nickname: 'Nats MS' })).toEqual({ nickname: 'Nats MS' });
+		await eventually(() => expect(field.received.nicknames).toEqual(['Nats MS']));
+		const kit = await field.wrpc.session.join.mutation();
+		expect(kit.eventNickname).toBe('Nats MS');
+		// The official name is untouched.
+		expect(kit.event.eventName).toBe('Regional');
+
+		// The event's own name is no nickname, and null clears it.
+		expect(await head.wrpc.event.setNickname.mutation({ nickname: 'Regional' })).toEqual({ nickname: null });
+		await head.wrpc.event.setNickname.mutation({ nickname: 'Nats MS' });
+		await head.wrpc.event.setNickname.mutation({ nickname: null });
+		expect((await field.wrpc.session.join.mutation()).eventNickname).toBeNull();
 	});
 
 	it('signs a removed ref out with a reason, and keeps what they logged', async () => {

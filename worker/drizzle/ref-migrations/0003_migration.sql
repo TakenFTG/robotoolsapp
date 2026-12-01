@@ -1,0 +1,1 @@
+ALTER TABLE `RefMetadata` ADD `eventNickname` text;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeEvent, nameEvent, readSavedEvents, removeEvent, upsertLink, type SavedRefEvent } from './saved-events';
+import { describeEvent, nameEvent, readSavedEvents, removeEvent, shownNickname, upsertLink, type SavedRefEvent } from './saved-events';
 
 const ROOM_A = '6f1c2a8e-3b4d-4c5e-9f60-718293a4b5c6';
 const ROOM_B = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -13,6 +13,7 @@ function saved(overrides: Partial<SavedRefEvent>): SavedRefEvent {
 		eventName: 'MS comp',
 		refName: 'Sam',
 		role: 'head_referee',
+		sharedNickname: null,
 		nickname: null,
 		lastOpenedAt: 1,
 		...overrides
@@ -23,7 +24,16 @@ describe('saved ref events', () => {
 	it('moves the single link older versions saved into the list', () => {
 		const events = readSavedEvents(null, JSON.stringify({ roomId: ROOM_A, authToken: TOKEN_1 }));
 		expect(events).toEqual([
-			{ roomId: ROOM_A, authToken: TOKEN_1, eventName: null, refName: null, role: null, nickname: null, lastOpenedAt: 0 }
+			{
+				roomId: ROOM_A,
+				authToken: TOKEN_1,
+				eventName: null,
+				refName: null,
+				role: null,
+				sharedNickname: null,
+				nickname: null,
+				lastOpenedAt: 0
+			}
 		]);
 	});
 
@@ -57,7 +67,12 @@ describe('saved ref events', () => {
 	});
 
 	it('records what the room says about itself', () => {
-		const events = describeEvent([saved({ eventName: null })], ROOM_A, { eventName: 'HS comp', refName: 'Sam', role: 'referee' });
+		const events = describeEvent([saved({ eventName: null })], ROOM_A, {
+			eventName: 'HS comp',
+			sharedNickname: 'Nats MS',
+			refName: 'Sam',
+			role: 'referee'
+		});
 		expect(events[0]).toMatchObject({ eventName: 'HS comp', role: 'referee' });
 	});
 
@@ -66,13 +81,19 @@ describe('saved ref events', () => {
 	});
 
 	it('reads lists saved before nicknames existed', () => {
-		const { nickname: _, ...old } = saved({});
+		const { nickname: _, sharedNickname: __, ...old } = saved({});
 		expect(readSavedEvents(JSON.stringify([old]), null)).toEqual([saved({})]);
 	});
 
 	it('keeps the nickname when the event gets a new link', () => {
-		const events = upsertLink([saved({ nickname: 'Nats MS' })], { roomId: ROOM_A, authToken: TOKEN_2 }, 10);
-		expect(events[0].nickname).toBe('Nats MS');
+		const events = upsertLink([saved({ nickname: 'Nats MS', sharedNickname: 'Nationals' })], { roomId: ROOM_A, authToken: TOKEN_2 }, 10);
+		expect(events[0]).toMatchObject({ nickname: 'Nats MS', sharedNickname: 'Nationals' });
+	});
+
+	it('shows the Head Ref’s nickname over this device’s own', () => {
+		expect(shownNickname(saved({ nickname: 'Mine', sharedNickname: 'Nationals' }))).toBe('Nationals');
+		expect(shownNickname(saved({ nickname: 'Mine' }))).toBe('Mine');
+		expect(shownNickname(saved({}))).toBeNull();
 	});
 
 	it('sets, trims and clears a nickname', () => {
