@@ -375,8 +375,8 @@
 								</li>
 								<li>
 									<strong>Need a hand handing out links?</strong> In <strong>Users</strong>, make a trusted judge a
-									<strong>Lead Judge</strong>. They get <strong>Manage judges</strong> in their menu to add judges and give them their links,
-									but can't edit or remove anyone.
+									<strong>Lead Judge</strong>. They get <strong>Manage judges</strong> in their menu to add judges and give them their
+									links, and can <strong>Start Award Deliberation</strong>, but can't edit or remove anyone.
 								</li>
 								<li>
 									<strong>Assigning teams?</strong> Team cards on <strong>Judges overview</strong> show

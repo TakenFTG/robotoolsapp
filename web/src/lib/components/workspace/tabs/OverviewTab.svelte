@@ -33,6 +33,8 @@
 
 	const currentUser = $derived(app.getCurrentUser());
 	const isJudgeAdvisor = $derived(currentUser?.role === 'judge_advisor');
+	// A Lead Judge only exists with access control on; without it, the chosen role decides.
+	const canStartAwardDeliberation = $derived(isJudgeAdvisor || app.isJudgeAdvisorOrLeadJudge());
 	const essentialData = $derived(app.getEssentialData());
 	const judgingStep = $derived(essentialData?.judgingStep || 'beginning');
 	const isAwardDeliberationStarted = $derived(judgingStep === 'award_deliberations');
@@ -434,8 +436,8 @@
 					</div>
 				</button>
 
-				<!-- Award Deliberation Start Button (Judge Advisor Only, Before Deliberation Starts) -->
-				{#if isJudgeAdvisor && !isAwardDeliberationStarted}
+				<!-- Award Deliberation Start Button (Judge Advisor or Lead Judge, Before Deliberation Starts) -->
+				{#if canStartAwardDeliberation && !isAwardDeliberationStarted}
 					<button
 						onclick={startAwardDeliberation}
 						class="flex items-center space-x-3 rounded-lg border border-gray-300 p-3 text-left hover:bg-gray-50 active:bg-gray-100"

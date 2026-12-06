@@ -15,7 +15,7 @@ import { eq } from 'drizzle-orm';
 import z from 'zod';
 import type { ClientRouter } from '../client-router';
 import { transaction } from '../utils';
-import { assertAuthenticatedJudgeAdvisor, assertCanInviteJudges, generateAuthToken } from '../access/tokens';
+import { assertAuthenticatedJudgeAdvisor, assertJudgeAdvisorOrLeadJudge, generateAuthToken } from '../access/tokens';
 import { broadcastDeviceListUpdate } from './device';
 import { announceAudit, recordAudit } from '../audit/log';
 import type { AuditLogUpdate } from '@robotools.app/protocol/src/audit';
@@ -88,7 +88,7 @@ export function buildJudgeRoute(w: WRPCRootObject<object, ServerContext, Record<
 			.output(z.object({ judge: JudgeSchema, authToken: AuthTokenSchema, emailEnabled: z.boolean() }))
 			.mutation(async ({ ctx, input, session }) => {
 				if (ctx.auth.isAuthenticated()) {
-					await assertCanInviteJudges(ctx.db, ctx.auth);
+					await assertJudgeAdvisorOrLeadJudge(ctx.db, ctx.auth);
 				}
 
 				const groups = await getJudgeGroups(ctx.db);

@@ -1152,8 +1152,8 @@ export class App {
 		return this.wrpcClient.judge.addJudge.mutation({ name, groupId, email });
 	}
 
-	/** Whether this device may add judges and hand out their links. */
-	canInviteJudges(): boolean {
+	/** Whether this device may add judges, hand out their links and start award deliberation. */
+	isJudgeAdvisorOrLeadJudge(): boolean {
 		if (!this.isAccessControlEnabled() || !this.currentUser) return false;
 		if (this.currentUser.role === 'judge_advisor') return true;
 		const judgeId = this.currentUser.judge.id;

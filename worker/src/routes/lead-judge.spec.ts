@@ -25,7 +25,9 @@ describe('Lead Judge and team screening', () => {
 		({
 			broadcast: () => ({
 				onAllJudgesUpdate: { mutation: async () => [] },
-				onTeamScreeningUpdate: { mutation: async () => [] }
+				onTeamScreeningUpdate: { mutation: async () => [] },
+				onAwardDeliberationStarted: { mutation: async () => [] },
+				onAuditEntries: { mutation: async () => [] }
 			}),
 			roomId: 'test-room',
 			currentClient: { clientId: 'client-1', deviceId: uuidv4(), deviceName: 'Test Device' }
@@ -102,6 +104,24 @@ describe('Lead Judge and team screening', () => {
 		await expect(call(serverRouter.access.rotateJudgeAuth, { judgeId }, lead)).rejects.toThrow();
 		await expect(call(serverRouter.judge.updateJudge, { id: judgeId, name: 'Renamed', groupId }, lead)).rejects.toThrow();
 		await expect(call(serverRouter.judge.updateAllJudges, [], lead)).rejects.toThrow();
+	});
+
+	it('lets a Lead Judge start award deliberation but not an ordinary judge', async () => {
+		const start = (ctx: ServerContext) => call(serverRouter.judging.startAwardDeliberation, undefined, ctx);
+		const step = async () => (await context.db.select({ judgingStep: metadata.judgingStep }).from(metadata).limit(1))[0]?.judgingStep;
+
+		await expect(start(asJudge(judgeId))).rejects.toThrow('Lead Judge');
+		expect(await step()).not.toBe('award_deliberations');
+
+		await start(asJudge(leadId));
+		expect(await step()).toBe('award_deliberations');
+	});
+
+	it('still lets a Judge Advisor start award deliberation', async () => {
+		await call(serverRouter.judging.startAwardDeliberation, undefined, asAdvisor());
+
+		const [row] = await context.db.select({ judgingStep: metadata.judgingStep }).from(metadata).limit(1);
+		expect(row?.judgingStep).toBe('award_deliberations');
 	});
 
 	it('does not change the role when a judge list is written back', async () => {

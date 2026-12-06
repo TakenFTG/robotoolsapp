@@ -33,14 +33,22 @@
 	let open = $state(false);
 	/** Opened by a tap or click, so it stays until dismissed rather than closing on mouse-out. */
 	let pinned = $state(false);
-	/** Near the right edge, the card lines up with the chip's right side so it stays on screen. */
-	let alignRight = $state(false);
+	/**
+	 * The card's left edge relative to the chip's, shifted so the whole card stays on screen.
+	 * On a phone a chip mid-row leaves room for neither a left- nor a right-aligned card.
+	 */
+	let offset = $state(0);
 	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function show() {
 		clearTimeout(closeTimer);
 		if (root) {
-			alignRight = root.getBoundingClientRect().left + 288 > window.innerWidth;
+			const margin = 16;
+			const viewport = document.documentElement.clientWidth;
+			// Matches the card's w-72 max-w-[calc(100vw-2rem)].
+			const width = Math.min(288, viewport - 2 * margin);
+			const left = root.getBoundingClientRect().left;
+			offset = Math.max(margin - left, Math.min(0, viewport - margin - width - left));
 		}
 		open = true;
 	}
@@ -110,10 +118,8 @@
 				id={cardId}
 				role="dialog"
 				aria-label={formatRule(code)}
-				class={[
-					'absolute top-full z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-xl border border-outline-variant bg-surface-container-high p-3 text-left shadow-lg',
-					alignRight ? 'right-0' : 'left-0'
-				]}
+				class="absolute top-full z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-xl border border-outline-variant bg-surface-container-high p-3 text-left shadow-lg"
+				style:left="{offset}px"
 			>
 				<div class="flex flex-col gap-1">
 					<span class={['self-start rounded-md px-1.5 font-mono text-label-medium', groupClass(rule.group)]}>{formatRule(rule.code)}</span>

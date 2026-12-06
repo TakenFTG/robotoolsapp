@@ -51,7 +51,7 @@
 		}
 	});
 	let ruleInput = $state('');
-	let severity = $state<IncidentSeverity>(initial?.severity ?? 'warning');
+	let severity = $state<IncidentSeverity>(initial?.severity ?? 'minor');
 	let note = $state(initial?.note ?? '');
 	let isPrivate = $state(initial?.private ?? false);
 	let saving = $state(false);

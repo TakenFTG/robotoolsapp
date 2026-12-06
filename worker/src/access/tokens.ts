@@ -108,12 +108,13 @@ export function assertAuthenticatedJudgeAdvisor(auth: Authentication): void {
 }
 
 /**
- * Allow a Judge Advisor or a Lead Judge.
+ * Allow a Judge Advisor or a Lead Judge: adding judges, handing out their links, and starting
+ * award deliberation.
  *
  * Reads the flag from the database on every call rather than from the connection, which is
  * only resolved when it opens, so taking the role away applies to a device already connected.
  */
-export async function assertCanInviteJudges(db: DatabaseOrTransaction, auth: Authentication): Promise<void> {
+export async function assertJudgeAdvisorOrLeadJudge(db: DatabaseOrTransaction, auth: Authentication): Promise<void> {
 	if (auth.isAuthenticatedJudgeAdvisor()) {
 		return;
 	}

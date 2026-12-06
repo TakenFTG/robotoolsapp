@@ -47,7 +47,7 @@
 	let skillsRunType = $state<SkillsRunType>(initial?.skillsRunType ?? 'driver');
 	let ruleCodes = $state<string[]>([...(initial?.ruleCodes ?? [])]);
 	let ruleInput = $state('');
-	let severity = $state<IncidentSeverity>(initial?.severity ?? 'warning');
+	let severity = $state<IncidentSeverity>(initial?.severity ?? 'minor');
 	let text = $state(initial?.note ?? '');
 	let picking = $state(false);
 	let confirmingDelete = $state(false);

@@ -29,7 +29,7 @@ import { eq } from 'drizzle-orm';
 import z from 'zod';
 import {
 	assertAuthenticatedJudgeAdvisor,
-	assertCanInviteJudges,
+	assertJudgeAdvisorOrLeadJudge,
 	generateAuthToken,
 	countJudgeAdvisors,
 	getJudgeAdvisors,
@@ -155,7 +155,7 @@ export function buildAccessRoute(w: WRPCRootObject<object, ServerContext, Record
 
 		/** The Lead Judge's view of the roster: judges only, with no Judge Advisor in it. */
 		listJudgeAccessLinks: w.procedure.output(JudgeAccessLinksSchema).query(async ({ ctx }) => {
-			await assertCanInviteJudges(ctx.db, ctx.auth);
+			await assertJudgeAdvisorOrLeadJudge(ctx.db, ctx.auth);
 
 			return {
 				emailCapability: {
@@ -227,7 +227,7 @@ export function buildAccessRoute(w: WRPCRootObject<object, ServerContext, Record
 			.input(z.object({ judgeId: z.uuidv4(), email: JudgeEmailSchema.nullable() }))
 			.output(z.object({ email: JudgeEmailSchema.nullable() }))
 			.mutation(async ({ ctx, input }) => {
-				await assertCanInviteJudges(ctx.db, ctx.auth);
+				await assertJudgeAdvisorOrLeadJudge(ctx.db, ctx.auth);
 
 				const email = input.email?.trim().toLowerCase() || null;
 				const updated = await ctx.db.update(judges).set({ email }).where(eq(judges.id, input.judgeId)).returning();
@@ -336,7 +336,7 @@ export function buildAccessRoute(w: WRPCRootObject<object, ServerContext, Record
 			.input(z.object({ judgeIds: z.array(z.uuidv4()).min(1).max(MAX_ACCESS_LINK_EMAILS_PER_SEND).nullable() }))
 			.output(SendAccessLinkEmailsResultSchema)
 			.mutation(async ({ ctx, input }) => {
-				await assertCanInviteJudges(ctx.db, ctx.auth);
+				await assertJudgeAdvisorOrLeadJudge(ctx.db, ctx.auth);
 
 				if (!ctx.email.sender.enabled) {
 					throw new WRPCError('CRITICAL: This server is not configured to send email');

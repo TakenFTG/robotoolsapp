@@ -88,7 +88,7 @@
 	}
 </script>
 
-<div class="flex flex-col gap-4 p-4">
+<div class="flex h-full flex-col gap-4 overflow-auto p-4">
 	<div class="flex flex-wrap items-start justify-between gap-3">
 		<div>
 			<h2 class="text-headline-small text-on-surface">{m.ref_notes_tab_title()}</h2>

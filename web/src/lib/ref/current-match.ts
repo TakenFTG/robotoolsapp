@@ -12,26 +12,42 @@ export const LATE_GRACE_MS = 15 * 60_000;
 
 interface ScheduledMatch {
 	scored: boolean;
+	startedAt: string | null;
 	scheduledAt: string | null;
+}
+
+/**
+ * Whether a match has been put on the field.
+ *
+ * `startedAt` is the direct signal: Tournament Manager publishes it when the match starts.
+ * `scored` comes later, once the score is entered and committed, and at a busy event it
+ * trails the field by several matches — trusting it alone put the ref app's current match
+ * about six behind. Same reasoning as the judges' Matches tab.
+ */
+export function hasStarted(match: ScheduledMatch): boolean {
+	return match.scored || match.startedAt !== null;
 }
 
 /**
  * The index in `rows` (sorted by schedule) of the match on the field now, or -1 once every
  * match is over.
  *
- * Results are the best signal: everything up to the last scored match has happened. When the
- * event has no results at all — they aren't syncing, or the day has only just started — the
- * clock stands in.
+ * The last match to have started is the current one while its score is still to come: it is
+ * either running or has just finished. Once it is scored, the next one is. When nothing in
+ * `rows` has started — results aren't syncing, or the day has only just begun — the clock
+ * stands in.
  *
- * @param resultsSyncing whether any match in scope is scored, including ones `rows` hides.
+ * `rows` must include played matches, since they are what places the current one.
  */
-export function currentMatchIndex(rows: readonly ScheduledMatch[], resultsSyncing: boolean, now: number): number {
-	if (resultsSyncing) {
-		let lastScored = -1;
-		rows.forEach((row, index) => {
-			if (row.scored) lastScored = index;
-		});
-		return lastScored + 1 < rows.length ? lastScored + 1 : -1;
+export function currentMatchIndex(rows: readonly ScheduledMatch[], now: number): number {
+	let lastStarted = -1;
+	rows.forEach((row, index) => {
+		if (hasStarted(row)) lastStarted = index;
+	});
+
+	if (lastStarted >= 0) {
+		if (!rows[lastStarted].scored) return lastStarted;
+		return lastStarted + 1 < rows.length ? lastStarted + 1 : -1;
 	}
 	return rows.findIndex((row) => !row.scheduledAt || Date.parse(row.scheduledAt) + LATE_GRACE_MS >= now);
 }

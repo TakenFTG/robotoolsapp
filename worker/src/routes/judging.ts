@@ -30,7 +30,7 @@ import {
 	teams,
 	metadata
 } from '../db/schema';
-import { assertAuthenticatedJudgeAdvisor, assertAuthorship } from '../access/tokens';
+import { assertAuthenticatedJudgeAdvisor, assertAuthorship, assertJudgeAdvisorOrLeadJudge } from '../access/tokens';
 import { WRPCError } from '@robotools.app/wrpc/server/types';
 import { AwardNameSchema, isExcellenceAward } from '@robotools.app/protocol/src/award';
 import { RankSchema } from '@robotools.app/protocol/src/rubric';
@@ -812,6 +812,11 @@ export function buildJudgingRoute(w: WRPCRootObject<object, ServerContext, Recor
 			}),
 
 		startAwardDeliberation: w.procedure.mutation(async ({ ctx, session }) => {
+			// Without access control everyone is unauthenticated and the interface holds this.
+			if (ctx.auth.isAuthenticated()) {
+				await assertJudgeAdvisorOrLeadJudge(ctx.db, ctx.auth);
+			}
+
 			// Update the judging step to 'award_deliberations' in the event metadata
 			const audit = await transaction(ctx.db, async (tx) => {
 				const [current] = await tx.select({ judgingStep: metadata.judgingStep }).from(metadata).limit(1);

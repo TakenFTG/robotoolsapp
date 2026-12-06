@@ -6,7 +6,7 @@
 	import Button from '$lib/components/m3/Button.svelte';
 	import Chip from '$lib/components/m3/Chip.svelte';
 	import SeveritySummary from './SeveritySummary.svelte';
-	import { currentMatchIndex } from '$lib/ref/current-match';
+	import { currentMatchIndex, hasStarted } from '$lib/ref/current-match';
 
 	interface Props {
 		onLog: (preset: IncidentPreset) => void;
@@ -51,17 +51,17 @@
 			.filter((match) => field === 'all' || match.field === field)
 			.sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? '') || a.round - b.round || a.matchnum - b.matchnum)
 	);
-	const shown: Row[] = $derived(showPlayed ? inScope : inScope.filter((match) => !match.scored));
+	/** The match on the field now (or next up); see `currentMatchIndex`. Placed among every match, played ones included. */
+	const currentKey = $derived.by(() => {
+		const index = currentMatchIndex(inScope, Date.now());
+		return index >= 0 ? rowKey(inScope[index]) : null;
+	});
 
-	/** The match on the field now (or next up), as an index into `shown`; see `currentMatchIndex`. */
-	const current = $derived(
-		currentMatchIndex(
-			shown,
-			inScope.some((match) => match.scored),
-			Date.now()
-		)
+	/** Started matches are played even before their score arrives, which can be several matches later. The current one always stays. */
+	const shown: Row[] = $derived(
+		showPlayed ? inScope : inScope.filter((match) => !hasStarted(match) || rowKey(match) === currentKey)
 	);
-	const currentKey = $derived(current >= 0 ? rowKey(shown[current]) : null);
+	const current = $derived(currentKey === null ? -1 : shown.findIndex((match) => rowKey(match) === currentKey));
 
 	const visible = $derived(shown.slice(start, start + limit));
 

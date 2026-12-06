@@ -231,7 +231,7 @@
 			</button>
 
 			<!-- A Judge Advisor does all of this from Users, so this is for Lead Judges. -->
-			{#if !isJudgeAdvisor && app.canInviteJudges()}
+			{#if !isJudgeAdvisor && app.isJudgeAdvisorOrLeadJudge()}
 				<button onclick={handleManageJudges} class="menu-item" role="menuitem">
 					<span class="mr-3">
 						<UsersIcon size={16} />
