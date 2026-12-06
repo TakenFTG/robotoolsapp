@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentMatchIndex, hasStarted, LATE_GRACE_MS } from './current-match';
+import { currentMatchIndex, hasResult, hasStarted, LATE_GRACE_MS } from './current-match';
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 21, 9, minutes)).toISOString();
 const now = Date.parse(at(30));
@@ -8,8 +8,11 @@ type State = 'scored' | 'started' | 'upcoming';
 const match = (state: State, minute: number) => ({
 	scored: state === 'scored',
 	startedAt: state === 'upcoming' ? null : at(minute),
-	scheduledAt: at(minute)
+	scheduledAt: at(minute),
+	red: { score: state === 'scored' ? 12 : 0 },
+	blue: { score: state === 'scored' ? 8 : 0 }
 });
+const noScore = { red: { score: 0 }, blue: { score: 0 } };
 const schedule = (...states: State[]) => states.map((state, index) => match(state, index * 5));
 
 describe('currentMatchIndex', () => {
@@ -28,8 +31,16 @@ describe('currentMatchIndex', () => {
 	});
 
 	it('treats a scored match with no start time as played', () => {
-		const rows = [{ scored: true, startedAt: null, scheduledAt: at(0) }, match('upcoming', 5)];
+		const rows = [{ scored: true, startedAt: null, scheduledAt: at(0), ...noScore }, match('upcoming', 5)];
 		expect(currentMatchIndex(rows, now)).toBe(1);
+	});
+
+	it('counts a published score as played before the scored flag catches up', () => {
+		// The shape that left an early match stranded above the current one: scores on
+		// RobotEvents, `scored` still false, no start time.
+		const stranded = { scored: false, startedAt: null, scheduledAt: at(0), red: { score: 30 }, blue: { score: 0 } };
+		expect(currentMatchIndex([stranded, match('upcoming', 5)], now)).toBe(1);
+		expect(currentMatchIndex([match('started', 0), stranded, match('upcoming', 10)], now)).toBe(2);
 	});
 
 	it('falls back to the clock, with grace for a late field, when nothing has started', () => {
@@ -40,7 +51,7 @@ describe('currentMatchIndex', () => {
 	});
 
 	it('treats an unscheduled match as still to come', () => {
-		const rows = [match('upcoming', 0), { scored: false, startedAt: null, scheduledAt: null }];
+		const rows = [match('upcoming', 0), { scored: false, startedAt: null, scheduledAt: null, ...noScore }];
 		expect(currentMatchIndex(rows, now)).toBe(1);
 	});
 
@@ -48,6 +59,14 @@ describe('currentMatchIndex', () => {
 		expect(currentMatchIndex([match('scored', 0)], now)).toBe(-1);
 		expect(currentMatchIndex([match('upcoming', 0)], now)).toBe(-1);
 		expect(currentMatchIndex([], now)).toBe(-1);
+	});
+});
+
+describe('hasResult', () => {
+	it('counts the scored flag or a non-zero score, but not a start time alone', () => {
+		expect(hasResult(match('scored', 0))).toBe(true);
+		expect(hasResult({ ...match('upcoming', 0), blue: { score: 4 } })).toBe(true);
+		expect(hasResult(match('started', 0))).toBe(false);
 	});
 });
 

@@ -6,7 +6,7 @@
 	import Button from '$lib/components/m3/Button.svelte';
 	import Chip from '$lib/components/m3/Chip.svelte';
 	import SeveritySummary from './SeveritySummary.svelte';
-	import { currentMatchIndex, hasStarted } from '$lib/ref/current-match';
+	import { currentMatchIndex, hasResult, hasStarted } from '$lib/ref/current-match';
 
 	interface Props {
 		onLog: (preset: IncidentPreset) => void;
@@ -197,7 +197,7 @@
 					class={[
 						'flex scroll-mt-36 flex-col gap-2 rounded-xl border p-3',
 						isCurrent ? 'border-2 border-primary' : 'border-outline-variant',
-						match.scored ? 'bg-surface-container-low' : 'bg-surface-container-lowest'
+						hasResult(match) ? 'bg-surface-container-low' : 'bg-surface-container-lowest'
 					]}
 				>
 					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -209,7 +209,7 @@
 						{#if match.scheduledAt}<span class="text-body-medium text-on-surface-variant">{formatTime(Date.parse(match.scheduledAt))}</span
 							>{/if}
 						{#if multiDivision}<span class="text-body-small text-on-surface-variant">{match.divisionName}</span>{/if}
-						{#if match.scored}
+						{#if hasResult(match)}
 							<span class="ml-auto text-body-medium text-on-surface-variant">{match.red.score} – {match.blue.score}</span>
 						{/if}
 					</div>
