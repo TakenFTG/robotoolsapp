@@ -58,9 +58,7 @@
 	});
 
 	/** Started matches are played even before their score arrives, which can be several matches later. The current one always stays. */
-	const shown: Row[] = $derived(
-		showPlayed ? inScope : inScope.filter((match) => !hasStarted(match) || rowKey(match) === currentKey)
-	);
+	const shown: Row[] = $derived(showPlayed ? inScope : inScope.filter((match) => !hasStarted(match) || rowKey(match) === currentKey));
 	const current = $derived(currentKey === null ? -1 : shown.findIndex((match) => rowKey(match) === currentKey));
 
 	const visible = $derived(shown.slice(start, start + limit));
