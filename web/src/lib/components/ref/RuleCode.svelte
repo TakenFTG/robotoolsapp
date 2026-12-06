@@ -33,24 +33,50 @@
 	let open = $state(false);
 	/** Opened by a tap or click, so it stays until dismissed rather than closing on mouse-out. */
 	let pinned = $state(false);
-	/**
-	 * The card's left edge relative to the chip's, shifted so the whole card stays on screen.
-	 * On a phone a chip mid-row leaves room for neither a left- nor a right-aligned card.
-	 */
-	let offset = $state(0);
+	/** Where the card sits on screen. */
+	let left = $state(0);
+	let top = $state(0);
 	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function show() {
 		clearTimeout(closeTimer);
-		if (root) {
-			const margin = 16;
-			const viewport = document.documentElement.clientWidth;
-			// Matches the card's w-72 max-w-[calc(100vw-2rem)].
-			const width = Math.min(288, viewport - 2 * margin);
-			const left = root.getBoundingClientRect().left;
-			offset = Math.max(margin - left, Math.min(0, viewport - margin - width - left));
-		}
 		open = true;
+	}
+
+	/**
+	 * Below the chip, or above it when there is no room below, and shifted sideways so the whole
+	 * card stays on screen: on a phone a chip mid-row leaves room for neither a left- nor a
+	 * right-aligned card.
+	 */
+	function place(card: HTMLElement) {
+		if (!root) return;
+		const margin = 16;
+		const gap = 4;
+		const chip = root.getBoundingClientRect();
+		const viewportWidth = document.documentElement.clientWidth;
+		const viewportHeight = document.documentElement.clientHeight;
+		const width = card.offsetWidth;
+		const height = card.offsetHeight;
+		left = Math.max(margin, Math.min(chip.left, viewportWidth - margin - width));
+		const below = chip.bottom + gap;
+		const above = chip.top - gap - height;
+		top = below + height <= viewportHeight - margin || above < margin ? below : above;
+	}
+
+	/**
+	 * The card goes in the browser's top layer, so a dialog or list that scrolls cannot clip it
+	 * or grow a scrollbar to make room for it. It follows the chip when anything scrolls.
+	 */
+	function inTopLayer(card: HTMLElement) {
+		card.showPopover();
+		place(card);
+		const follow = () => place(card);
+		document.addEventListener('scroll', follow, { capture: true, passive: true });
+		window.addEventListener('resize', follow);
+		return () => {
+			document.removeEventListener('scroll', follow, { capture: true });
+			window.removeEventListener('resize', follow);
+		};
 	}
 
 	function close() {
@@ -118,8 +144,11 @@
 				id={cardId}
 				role="dialog"
 				aria-label={formatRule(code)}
-				class="absolute top-full z-30 mt-1 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-xl border border-outline-variant bg-surface-container-high p-3 text-left shadow-lg"
-				style:left="{offset}px"
+				popover="manual"
+				{@attach inTopLayer}
+				class="fixed inset-auto m-0 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-visible rounded-xl border border-outline-variant bg-surface-container-high p-3 text-left text-on-surface shadow-lg"
+				style:left="{left}px"
+				style:top="{top}px"
 			>
 				<div class="flex flex-col gap-1">
 					<span class={['self-start rounded-md px-1.5 font-mono text-label-medium', groupClass(rule.group)]}>{formatRule(rule.code)}</span>
