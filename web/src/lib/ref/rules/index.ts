@@ -40,8 +40,8 @@ export type Ruleset = {
 
 type Row = [code: string, title: string, group: string, path: string];
 
-const V5_MANUAL = 'https://manuals.vex.com/v5/override/v2.1/';
-const IQ_MANUAL = 'https://manuals.vex.com/iq/level-up/v2.1/';
+const V5_MANUAL = 'https://manuals.vex.com/v5/override/v2.2/';
+const IQ_MANUAL = 'https://manuals.vex.com/iq/level-up/v2.2/';
 
 function rows(base: string, list: Row[]): Rule[] {
 	return list.map(([code, title, group, path]) => ({ code, title, group, url: base + path }));
@@ -54,7 +54,7 @@ const RULESETS: Record<Program, Ruleset> = {
 		program: 'V5RC',
 		season: '2026-2027',
 		game: 'Override',
-		version: '2.1',
+		version: '2.2',
 		manualUrl: `${V5_MANUAL}game/`,
 		qaUrl: 'https://events.vex.com/V5RC/2026-2027/QA',
 		rules: v5Rules
@@ -65,7 +65,7 @@ const RULESETS: Record<Program, Ruleset> = {
 		program: 'VURC',
 		season: '2026-2027',
 		game: 'Override',
-		version: '2.1',
+		version: '2.2',
 		manualUrl: `${V5_MANUAL}vex-u/`,
 		qaUrl: 'https://events.vex.com/VURC/2026-2027/QA',
 		rules: [...rows(V5_MANUAL, data.vu as Row[]), ...v5Rules]
@@ -74,7 +74,7 @@ const RULESETS: Record<Program, Ruleset> = {
 		program: 'VIQRC',
 		season: '2026-2027',
 		game: 'Level Up',
-		version: '2.1',
+		version: '2.2',
 		manualUrl: `${IQ_MANUAL}game/`,
 		qaUrl: 'https://events.vex.com/VIQRC/2026-2027/QA',
 		rules: rows(IQ_MANUAL, data.iq as Row[])

@@ -10,7 +10,7 @@
 		type IncidentSeverity,
 		type SkillsRunType
 	} from '@robotools.app/protocol/src/ref';
-	import type { MatchSummary } from '@robotools.app/protocol/src/matches';
+	import { compareMatches, type MatchSummary } from '@robotools.app/protocol/src/matches';
 	import { generateUUID } from '$lib/utils.svelte';
 	import { dialogs } from '$lib/index.svelte';
 	import Dialog from '$lib/components/dialog/Dialog.svelte';
@@ -18,7 +18,8 @@
 	import Chip from '$lib/components/m3/Chip.svelte';
 	import RulePicker from './RulePicker.svelte';
 	import RuleCode from './RuleCode.svelte';
-	import { rulesetFor } from '$lib/ref/rules';
+	import { groupClass, matchesSearch, rulesetFor } from '$lib/ref/rules';
+	import { latestMatchIndex } from '$lib/ref/current-match';
 	import { refBack } from '$lib/ref/back.svelte';
 
 	interface Props {
@@ -64,27 +65,32 @@
 	const knownTeam = $derived(refApp.teams.find((team) => team.number.toUpperCase() === normalizedTeam) ?? null);
 	const unknownTeam = $derived(refApp.teams.length > 0 && !!normalizedTeam && !knownTeam);
 
-	/** Every scheduled match this team plays in, across divisions, in order. */
+	/** Every scheduled match this team plays in, across divisions, in schedule order. */
 	const teamMatches: MatchSummary[] = $derived.by(() => {
 		if (!normalizedTeam || !refApp.matches) {
 			return [];
 		}
 		return refApp.matches.divisions
 			.flatMap((division) => division.matches)
-			.filter((match) => [...match.red.teamNumbers, ...match.blue.teamNumbers].some((number) => number.toUpperCase() === normalizedTeam));
+			.filter((match) => [...match.red.teamNumbers, ...match.blue.teamNumbers].some((number) => number.toUpperCase() === normalizedTeam))
+			.sort(compareMatches);
 	});
 
-	// When the team changes and nothing is picked yet, default to its next unplayed match.
+	// When the team changes and nothing is picked yet, default to its latest match: the one
+	// on the field now or just played, which is what an incident is almost always about.
 	$effect(() => {
 		if (context !== 'match' || matchId !== null || matchName) {
 			return;
 		}
-		const next = teamMatches.find((match) => !match.scored) ?? teamMatches[teamMatches.length - 1];
-		if (next) {
-			matchId = next.id;
-			matchName = next.name;
+		const latest = teamMatches[latestMatchIndex(teamMatches)];
+		if (latest) {
+			matchId = latest.id;
+			matchName = latest.name;
 		}
 	});
+
+	/** Only rules from the season's list can be added, so a typo never becomes a "rule". */
+	const knownCodes = $derived(new Set(ruleset.rules.map((rule) => rule.code)));
 
 	/** Codes this event uses most, so the common ones are one tap. */
 	const suggestedCodes = $derived.by(() => {
@@ -97,18 +103,32 @@
 		return Object.entries(counts)
 			.sort((a, b) => b[1] - a[1])
 			.map(([code]) => code)
-			.filter((code) => !ruleCodes.includes(code))
+			.filter((code) => !ruleCodes.includes(code) && knownCodes.has(code))
 			.slice(0, 8);
 	});
 
+	/** Rules matching what is typed, shown as a list under the box. Exact code matches first. */
+	const ruleMatches = $derived.by(() => {
+		if (!ruleInput.trim()) {
+			return [];
+		}
+		const exact = normalizeRuleCode(ruleInput);
+		return ruleset.rules
+			.filter((rule) => !ruleCodes.includes(rule.code) && matchesSearch(rule, ruleInput))
+			.sort((a, b) => Number(b.code === exact) - Number(a.code === exact))
+			.slice(0, 8);
+	});
+	let ruleHighlight = $state(0);
+	let ruleListOpen = $state(false);
+	const showRuleList = $derived(ruleListOpen && ruleInput.trim() !== '');
+
 	function addRule(raw: string) {
-		for (const part of raw.split(/[,\s]+/)) {
-			const code = normalizeRuleCode(part);
-			if (code && /^[A-Z0-9.-]{1,12}$/.test(code) && !ruleCodes.includes(code) && ruleCodes.length < 10) {
-				ruleCodes = [...ruleCodes, code];
-			}
+		const code = normalizeRuleCode(raw);
+		if (knownCodes.has(code) && !ruleCodes.includes(code) && ruleCodes.length < 10) {
+			ruleCodes = [...ruleCodes, code];
 		}
 		ruleInput = '';
+		ruleHighlight = 0;
 	}
 
 	function selectMatch(value: string) {
@@ -123,6 +143,7 @@
 			error = m.ref_team_required();
 			return;
 		}
+		// A code typed in full but not yet chosen still counts; anything else typed is dropped.
 		if (ruleInput.trim()) {
 			addRule(ruleInput);
 		}
@@ -337,22 +358,81 @@
 						{/each}
 					</ul>
 				{/if}
-				<input
-					id="ref-rule-input"
-					class="classic"
-					type="text"
-					bind:value={ruleInput}
-					placeholder={m.ref_rules_placeholder()}
-					autocapitalize="characters"
-					autocomplete="off"
-					onkeydown={(event) => {
-						if (event.key === 'Enter' || event.key === ',') {
-							event.preventDefault();
-							addRule(ruleInput);
-						}
-					}}
-					onblur={() => ruleInput.trim() && addRule(ruleInput)}
-				/>
+				<div>
+					<input
+						id="ref-rule-input"
+						class="classic w-full"
+						type="text"
+						role="combobox"
+						aria-expanded={showRuleList}
+						aria-controls="ref-rule-options"
+						aria-autocomplete="list"
+						aria-activedescendant={showRuleList && ruleMatches[ruleHighlight] ? `ref-rule-option-${ruleHighlight}` : undefined}
+						bind:value={ruleInput}
+						placeholder={m.ref_rules_placeholder()}
+						autocapitalize="characters"
+						autocomplete="off"
+						oninput={() => {
+							ruleHighlight = 0;
+							ruleListOpen = true;
+						}}
+						onfocus={() => (ruleListOpen = true)}
+						onkeydown={(event) => {
+							if (event.key === 'ArrowDown' && ruleMatches.length > 0) {
+								event.preventDefault();
+								ruleListOpen = true;
+								ruleHighlight = (ruleHighlight + 1) % ruleMatches.length;
+							} else if (event.key === 'ArrowUp' && ruleMatches.length > 0) {
+								event.preventDefault();
+								ruleHighlight = (ruleHighlight - 1 + ruleMatches.length) % ruleMatches.length;
+							} else if (event.key === 'Enter' || event.key === 'Tab') {
+								const pick = showRuleList ? ruleMatches[ruleHighlight] : undefined;
+								if (pick) {
+									event.preventDefault();
+									addRule(pick.code);
+								} else if (event.key === 'Enter') {
+									event.preventDefault();
+								}
+							} else if (event.key === 'Escape' && showRuleList) {
+								// Close the list, not the whole dialog.
+								event.preventDefault();
+								event.stopPropagation();
+								ruleListOpen = false;
+							}
+						}}
+						onblur={() => (ruleListOpen = false)}
+					/>
+					{#if showRuleList}
+						<ul
+							id="ref-rule-options"
+							role="listbox"
+							aria-label={m.ref_rules()}
+							class="mt-1 max-h-72 overflow-y-auto rounded-xl border border-outline-variant bg-surface-container-highest py-1 shadow-lg"
+						>
+							{#each ruleMatches as rule, index (rule.code)}
+								<li
+									id="ref-rule-option-{index}"
+									role="option"
+									aria-selected={index === ruleHighlight}
+									class={['flex cursor-pointer items-start gap-3 px-3 py-2', index === ruleHighlight && 'bg-secondary-container']}
+									onpointerdown={(event) => {
+										// Keep focus in the box so blur doesn't close the list before the pick lands.
+										event.preventDefault();
+										addRule(rule.code);
+									}}
+									onpointerenter={() => (ruleHighlight = index)}
+								>
+									<span class={['shrink-0 rounded-md px-1.5 font-mono text-label-medium', groupClass(rule.group)]}
+										>{formatRule(rule.code)}</span
+									>
+									<span class="text-body-medium text-on-surface">{rule.title}</span>
+								</li>
+							{:else}
+								<li class="px-3 py-2 text-body-medium text-on-surface-variant">{m.ref_rules_none_found()}</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
 				{#if suggestedCodes.length > 0}
 					<div class="flex flex-wrap gap-2">
 						{#each suggestedCodes as code (code)}

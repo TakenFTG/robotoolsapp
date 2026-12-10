@@ -1,5 +1,5 @@
 import { Client, type Event as RobotEventsEvent } from 'events.vex';
-import type { MatchSummary, SkillsEntry, TeamRanking } from '@robotools.app/protocol/src/matches';
+import { compareMatches, type MatchSummary, type SkillsEntry, type TeamRanking } from '@robotools.app/protocol/src/matches';
 
 /**
  * Reading the match schedule from RobotEvents.
@@ -234,7 +234,7 @@ function toMatchSummaries(matches: RobotEventsMatch[]): MatchSummary[] {
 				blue: { score: blue?.score ?? 0, teamNumbers: allianceTeamNumbers(blue) }
 			};
 		})
-		.sort((a, b) => a.round - b.round || a.matchnum - b.matchnum);
+		.sort(compareMatches);
 }
 
 /**

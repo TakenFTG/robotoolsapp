@@ -1002,7 +1002,7 @@
 	"ref_severity_dq": "DQ",
 	"ref_severity_inspection": "Inspection",
 	"ref_rules": "Rules",
-	"ref_rules_placeholder": "Or type a rule code, e.g. SG6, then Enter",
+	"ref_rules_placeholder": "Or search rules, e.g. SG6 or possession",
 	"ref_remove_rule": "Remove {rule}",
 	"ref_note": "Note",
 	"ref_note_placeholder": "What happened",

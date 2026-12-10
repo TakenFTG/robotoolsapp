@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages.js';
-	import type { MatchSummary } from '@robotools.app/protocol/src/matches';
+	import { compareMatches, type MatchSummary } from '@robotools.app/protocol/src/matches';
 	import { refApp } from '$lib/ref/ref-app.svelte';
 	import { formatTime, incidentsByTeam, worstSeverity, type IncidentPreset } from '$lib/ref/incidents';
 	import Button from '$lib/components/m3/Button.svelte';
@@ -49,7 +49,7 @@
 		allMatches
 			.filter((match) => divisionId === 'all' || match.divisionId === divisionId)
 			.filter((match) => field === 'all' || match.field === field)
-			.sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? '') || a.round - b.round || a.matchnum - b.matchnum)
+			.sort(compareMatches)
 	);
 	/** The match on the field now (or next up); see `currentMatchIndex`. Placed among every match, played ones included. */
 	const currentKey = $derived.by(() => {

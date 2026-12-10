@@ -65,3 +65,19 @@ export function currentMatchIndex(rows: readonly ScheduledMatch[], now: number):
 	}
 	return rows.findIndex((row) => !row.scheduledAt || Date.parse(row.scheduledAt) + LATE_GRACE_MS >= now);
 }
+
+/**
+ * The index in `rows` (one team's matches, sorted by schedule) of the match an incident is
+ * most likely about, or -1 when `rows` is empty.
+ *
+ * That is the team's latest match to have started: a ref logs an incident during or just
+ * after the match it happened in. Waiting for its score instead would pick an older match,
+ * since results trail the field. Before the team has played, it is their first match.
+ */
+export function latestMatchIndex(rows: readonly ScheduledMatch[]): number {
+	let lastStarted = -1;
+	rows.forEach((row, index) => {
+		if (hasStarted(row)) lastStarted = index;
+	});
+	return lastStarted >= 0 ? lastStarted : rows.length > 0 ? 0 : -1;
+}

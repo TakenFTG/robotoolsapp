@@ -31,6 +31,43 @@ export const MatchSummarySchema = z.object({
 export type MatchSummary = z.infer<typeof MatchSummarySchema>;
 
 /**
+ * Where each RobotEvents round falls in the day, which is not the order of its numbers:
+ * Round of 16 is 6, after Finals at 5. Unknown rounds go last.
+ */
+const ROUND_STAGE: Record<number, number> = {
+	1: 0, // Practice
+	2: 1, // Qualification
+	16: 2, // Round robin
+	6: 3, // Round of 16
+	3: 4, // Quarterfinals
+	4: 5, // Semifinals
+	5: 6, // Finals
+	15: 6 // Top N finals
+};
+
+function stageOf(round: number): number {
+	return ROUND_STAGE[round] ?? 7;
+}
+
+/**
+ * Sorts matches in the order they are played: practice, quals, R16, QF, SF, finals.
+ *
+ * Stage comes first because elimination matches have no scheduled time until the bracket
+ * is drawn, and a blank time must not put them ahead of the quals. Within a stage, by
+ * scheduled time, then matches not yet scheduled, then match number.
+ */
+export function compareMatches(
+	a: Pick<MatchSummary, 'round' | 'matchnum' | 'scheduledAt'>,
+	b: Pick<MatchSummary, 'round' | 'matchnum' | 'scheduledAt'>
+): number {
+	return (
+		stageOf(a.round) - stageOf(b.round) ||
+		(a.scheduledAt && b.scheduledAt ? a.scheduledAt.localeCompare(b.scheduledAt) : Number(!a.scheduledAt) - Number(!b.scheduledAt)) ||
+		a.matchnum - b.matchnum
+	);
+}
+
+/**
  * A team's standing in the division.
  *
  * Which of these columns mean anything depends on the program: VRC and VEXU rank on

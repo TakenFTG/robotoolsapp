@@ -99,9 +99,14 @@
 		["R23", "Visual decorations are allowed", "Robot Rules", "robot/#r23"],
 		["R24", "A limited amount of custom plastic is allowed", "Robot Rules", "robot/#r24"],
 		["R25", "Pneumatics are limited", "Robot Rules", "robot/#r25"],
-		["R26", "The VEX Pressure Gauge (276-8748) is a required part if a Robot includes pneumatics", "Robot Rules", "robot/#r26"],
+		[
+			"R26",
+			"The VEX Pressure Gauge (found in the 276-8750 and 276-8748 kits) is a required part if a Robot includes pneumatics",
+			"Robot Rules",
+			"robot/#r26"
+		],
 		["R27", "Most modifications to non-electrical components are allowed", "Robot Rules", "robot/#r27"],
-		["R28", "No modifications to electronic or pneumatic components are allowed", "Robot Rules", "robot/#r28"],
+		["R28", "No modifications to electronic or pneumatic components are allowed, except where noted below", "Robot Rules", "robot/#r28"],
 		[
 			"T1",
 			"Head Referees have ultimate and final authority on all gameplay and Robot ruling decisions during the competition",

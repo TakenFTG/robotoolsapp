@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentMatchIndex, hasResult, hasStarted, LATE_GRACE_MS } from './current-match';
+import { currentMatchIndex, hasResult, hasStarted, LATE_GRACE_MS, latestMatchIndex } from './current-match';
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 21, 9, minutes)).toISOString();
 const now = Date.parse(at(30));
@@ -75,5 +75,20 @@ describe('hasStarted', () => {
 		expect(hasStarted(match('started', 0))).toBe(true);
 		expect(hasStarted(match('scored', 0))).toBe(true);
 		expect(hasStarted(match('upcoming', 0))).toBe(false);
+	});
+});
+
+describe('latestMatchIndex', () => {
+	it('picks the latest started match, scored or not', () => {
+		expect(latestMatchIndex(schedule('scored', 'scored', 'started', 'upcoming'))).toBe(2);
+		expect(latestMatchIndex(schedule('scored', 'scored', 'upcoming', 'upcoming'))).toBe(1);
+	});
+
+	it('picks the first match before the team has played', () => {
+		expect(latestMatchIndex(schedule('upcoming', 'upcoming'))).toBe(0);
+	});
+
+	it('returns -1 with no matches', () => {
+		expect(latestMatchIndex([])).toBe(-1);
 	});
 });
