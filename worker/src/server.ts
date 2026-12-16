@@ -19,6 +19,7 @@ import { ConnectionCloseCode } from '@robotools.app/wrpc/client';
 import { buildRefAccessLinkEmail } from './email/template';
 import { describeSmtpFailure } from './email/smtp';
 import { Hub } from './runtime/hub';
+import { withMetaDescription } from './join-preview';
 
 /** How often the retention sweep runs. */
 const RETENTION_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -76,6 +77,23 @@ const MIME_TYPES: Record<string, string> = {
 	'.txt': 'text/plain; charset=utf-8',
 	'.pdf': 'application/pdf',
 	'.webmanifest': 'application/manifest+json'
+};
+
+/**
+ * Headers for everything the app's own pages and assets are served with.
+ *
+ * - `nosniff`: a file is only ever what its Content-Type says.
+ * - No framing, so a page holding an access token cannot be overlaid by another site.
+ * - `same-origin` referrers: join links carry access tokens in the URL, and a full URL
+ *   must never be sent to another site in a Referer header.
+ * - The CSP restricts what cannot affect the app's own scripts (`<base>`, plugins,
+ *   framing). A `script-src` policy would need SvelteKit's hash mode and is not here.
+ */
+const HTML_SECURITY_HEADERS: Record<string, string> = {
+	'X-Content-Type-Options': 'nosniff',
+	'X-Frame-Options': 'DENY',
+	'Referrer-Policy': 'same-origin',
+	'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 };
 
 function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
@@ -710,10 +728,15 @@ export function createServer(options: ServerOptions): { server: http.Server; hub
 
 		let html = fs.readFileSync(file, 'utf8');
 		if (description) {
-			html = html.replace(/(<meta\s+name=["']description["']\s+content=)["'][^"']*["']/i, `$1"${description.replace(/"/g, '&quot;')}"`);
+			// Names here are chosen by whoever created the room. See join-preview.ts.
+			html = withMetaDescription(html, description);
 		}
 
-		res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html) });
+		res.writeHead(200, {
+			...HTML_SECURITY_HEADERS,
+			'Content-Type': 'text/html; charset=utf-8',
+			'Content-Length': Buffer.byteLength(html)
+		});
 		res.end(html);
 	}
 
@@ -722,6 +745,7 @@ export function createServer(options: ServerOptions): { server: http.Server; hub
 		const immutable = filePath.includes(`${path.sep}_app${path.sep}immutable${path.sep}`);
 
 		res.writeHead(200, {
+			...HTML_SECURITY_HEADERS,
 			'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
 			// SvelteKit fingerprints everything under _app/immutable, so those can be cached
 			// forever; anything else must be revalidated or a deploy would not take effect.

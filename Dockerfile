@@ -16,13 +16,13 @@
 # docker/ci.Dockerfile. A floating `node:22-bookworm` tag is whatever the build host last
 # pulled, and nothing here passes --pull, so a security release only reached the image if
 # someone remembered to refresh the cache. Pinned, the version in the image is the version
-# in this file. 22.23.4 is the October 2026 security release (Brotli, dns.resolve and TLS
-# hostname-verification CVEs). Bump all four FROM lines together.
+# in this file. 22.24.0 is the December 2026 security release. Bump all four FROM lines
+# together.
 
 # ---------------------------------------------------------------------------------------
 # builder
 # ---------------------------------------------------------------------------------------
-FROM node:22.23.4-bookworm AS builder
+FROM node:22.24.0-bookworm AS builder
 WORKDIR /app
 
 # `bun install` compiles better-sqlite3 here even though only the native stage's copy is
@@ -58,7 +58,7 @@ RUN bun run --filter @robotools.app/web build \
 # ---------------------------------------------------------------------------------------
 # native
 # ---------------------------------------------------------------------------------------
-FROM node:22.23.4-bookworm AS native
+FROM node:22.24.0-bookworm AS native
 WORKDIR /deps
 
 RUN apt-get update \
@@ -89,7 +89,7 @@ RUN node -e "\
 # ---------------------------------------------------------------------------------------
 # runner
 # ---------------------------------------------------------------------------------------
-FROM node:22.23.4-bookworm-slim AS runner
+FROM node:22.24.0-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
