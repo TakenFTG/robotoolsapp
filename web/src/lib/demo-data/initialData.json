@@ -600,7 +600,7 @@
 				"type": "judged",
 				"acceptedGrades": ["Elementary School", "Middle School"],
 				"winnersCount": 1,
-				"requireNotebook": true,
+				"requireNotebook": false,
 				"requireTeamInterview": true
 			},
 			{
@@ -608,7 +608,7 @@
 				"type": "judged",
 				"acceptedGrades": ["Elementary School", "Middle School", "High School", "College"],
 				"winnersCount": 1,
-				"requireNotebook": true,
+				"requireNotebook": false,
 				"requireTeamInterview": true
 			},
 			{
@@ -616,7 +616,7 @@
 				"type": "judged",
 				"acceptedGrades": ["Elementary School", "Middle School", "High School", "College"],
 				"winnersCount": 1,
-				"requireNotebook": true,
+				"requireNotebook": false,
 				"requireTeamInterview": true
 			},
 			{
@@ -624,7 +624,7 @@
 				"type": "judged",
 				"acceptedGrades": ["Elementary School", "Middle School", "High School", "College"],
 				"winnersCount": 1,
-				"requireNotebook": true,
+				"requireNotebook": false,
 				"requireTeamInterview": true
 			},
 			{

@@ -349,6 +349,13 @@ describe('getOfficialAwardOptionsList', () => {
 			expect(judgesAward?.requireNotebook).toBe(false);
 		});
 
+		it.each(['VIQRC', 'V5RC', 'VURC'] as const)('should require a notebook only for Excellence, Design and Innovate in %s', (program) => {
+			const awards = getOfficialAwardOptionsList(program, ['Elementary School', 'Middle School', 'High School', 'College']);
+			for (const award of awards) {
+				expect(award.requireNotebook, award.name).toBe(requiresFullyDevelopedNotebook(award.name));
+			}
+		});
+
 		it('should set correct official status', () => {
 			const awards = getOfficialAwardOptionsList('V5RC', ['High School']);
 
@@ -521,7 +528,7 @@ describe('Fully Developed notebook eligibility', () => {
 	const designAward = { name: 'Design Award', requireNotebook: true };
 	const innovateAward = { name: 'Innovate Award', requireNotebook: true };
 	const excellenceAward = { name: 'Excellence Award - Middle School', requireNotebook: true };
-	const thinkAward = { name: 'Think Award', requireNotebook: true };
+	const customAward = { name: 'Custom Award', requireNotebook: true };
 	const judgesAward = { name: 'Judges Award', requireNotebook: false };
 
 	it('requiresFullyDevelopedNotebook identifies Design, Innovate, and Excellence awards', () => {
@@ -541,10 +548,10 @@ describe('Fully Developed notebook eligibility', () => {
 		}
 	});
 
-	it('meetsAwardNotebookRequirement accepts developing for other notebook-required awards', () => {
-		expect(meetsAwardNotebookRequirement(thinkAward, 'developing')).toBe(true);
-		expect(meetsAwardNotebookRequirement(thinkAward, 'fully_developed')).toBe(true);
-		expect(meetsAwardNotebookRequirement(thinkAward, 'not_submitted')).toBe(false);
+	it('meetsAwardNotebookRequirement accepts developing for custom awards that require a notebook', () => {
+		expect(meetsAwardNotebookRequirement(customAward, 'developing')).toBe(true);
+		expect(meetsAwardNotebookRequirement(customAward, 'fully_developed')).toBe(true);
+		expect(meetsAwardNotebookRequirement(customAward, 'not_submitted')).toBe(false);
 	});
 
 	it('meetsAwardNotebookRequirement skips notebook check when not required', () => {

@@ -80,6 +80,9 @@ export class AwardOptions {
  *
  * Sportsmanship and Energy are volunteer-nominated awards, not part of judged precedence.
  * Minimum required judged awards when judging: Excellence, Design, Judges.
+ *
+ * Only Excellence, Design and Innovate require an Engineering Notebook, and it must be Fully Developed.
+ * No other judged award requires a notebook submission.
  */
 export function getOfficialAwardOptionsList(program: Program, possibleGrades: Grade[]): AwardOptions[] {
 	return [
@@ -260,7 +263,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			['judged'],
 			['Elementary School', 'Middle School', 'High School', 'College'],
 			1,
-			true,
+			false,
 			true,
 			true,
 			false
@@ -271,7 +274,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			['judged'],
 			['Elementary School', 'Middle School', 'High School', 'College'],
 			1,
-			true,
+			false,
 			true,
 			true,
 			false
@@ -282,7 +285,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			['judged'],
 			['Elementary School', 'Middle School', 'High School', 'College'],
 			1,
-			true,
+			false,
 			true,
 			true,
 			false
@@ -293,7 +296,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			['judged'],
 			['Elementary School', 'Middle School'],
 			1,
-			true,
+			false,
 			true,
 			true,
 			false
@@ -304,7 +307,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			['judged'],
 			['Middle School', 'High School', 'College'],
 			1,
-			true,
+			false,
 			true,
 			true,
 			false
