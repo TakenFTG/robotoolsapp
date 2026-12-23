@@ -9,7 +9,8 @@
 	import { AwardOptions, getOfficialAwardOptionsList, restoreAwardOptions } from '$lib/award.svelte';
 	import { EditingJudgeGroup } from '$lib/judging.svelte';
 	import { type TeamInfoAndData } from '$lib/team.svelte';
-	import type { Program } from '@robotools.app/protocol/src/award';
+	import { mergeEssentialData, mergeJudges, teamDataToCreate } from '$lib/event-setup';
+	import type { Award, Program } from '@robotools.app/protocol/src/award';
 	import type { EssentialData, EventGradeLevel } from '@robotools.app/protocol/src/event';
 	import type { JudgingMethod, Judge, JudgingStep } from '@robotools.app/protocol/src/judging';
 	import { getEventGradeLevelOptions } from '$lib/event.svelte';
@@ -74,7 +75,16 @@
 	let judges: Judge[] = $state([]);
 	let unassignedTeams: TeamInfoAndData[] = $state([]);
 
-	let originalJudges = app.getAllJudges();
+	// The room as it was when setup opened, so saving can tell this draft's edits from what
+	// judges did in the meantime. See event-setup.ts.
+	const openedEssentialData = app.getEssentialData();
+	const openedJudges = app.getAllJudges();
+	const openedAbsentTeamIds = new Set(
+		Object.values(app.getAllTeamData())
+			.filter((team) => team.absent)
+			.map((team) => team.id)
+	);
+	let openedAwards: Award[] = [];
 
 	// Award state - will be managed by the AwardSelectionStep
 	let awardOptions: AwardOptions[] = $state([]);
@@ -107,6 +117,7 @@
 			const possibleGrades = gradeOptions.find((g) => g.value === selectedEventGradeLevel)?.grades ?? [];
 			const officialAwardOptions = getOfficialAwardOptionsList(selectedProgram, possibleGrades);
 			awardOptions = restoreAwardOptions(eventSetup.awards, officialAwardOptions, selectedProgram);
+			openedAwards = selectedAwards();
 
 			// Load teams
 			teams = eventSetup.teamInfos.map((teamInfo) => {
@@ -144,6 +155,10 @@
 			// Update unassigned teams
 			unassignedTeams = teams.filter((team) => !assignedTeamIds.has(team.id));
 		}
+	}
+
+	function selectedAwards(): Award[] {
+		return awardOptions.filter((award) => award.isSelected).map((award) => award.generateAward());
 	}
 
 	function nextStep() {
@@ -205,30 +220,46 @@
 					name: group.name,
 					assignedTeams: group.assignedTeams.map((team) => team.id)
 				})),
-				awards: awardOptions.filter((award) => award.isSelected).map((award) => award.generateAward())
+				awards: selectedAwards()
 			} satisfies EssentialData;
 
 			// Redirect based on whether user is judging ready
 			if (app.isJudgesRoomJoined()) {
-				await app.wrpcClient.essential.updateEssentialData.mutation(essentialData);
-				await app.wrpcClient.team.updateAllTeamData.mutation(
-					teams.map((team) => ({
-						id: team.id,
-						notebookLink: team.notebookLink,
-						hasInnovateAwardSubmissionForm: team.hasInnovateAwardSubmissionForm,
-						notebookDevelopmentStatus: team.notebookDevelopmentStatus,
-						hasSeasonSummary: team.hasSeasonSummary,
-						absent: team.absent
-					}))
-				);
+				const live = app.getEssentialData() ?? essentialData;
+				const merged = mergeEssentialData({
+					opened: openedEssentialData ?? live,
+					openedAwards,
+					draft: essentialData,
+					live,
+					absentTeamIds: openedAbsentTeamIds
+				});
+				// Read before saving: the save's own broadcast would add the new teams to it.
+				const mergedTeamIds = new Set(merged.teamInfos.map((team) => team.id));
+				const newTeamData = teamDataToCreate(teams, app.getAllTeamData()).filter((team) => mergedTeamIds.has(team.id));
 
-				// Just in case: keep judges that are created during the event setup
-				const currentJudges = app.getAllJudges();
-				const newJudges = currentJudges
-					.filter((judge) => !originalJudges.some((originalJudge) => originalJudge.id === judge.id))
-					.filter((judge) => judgeGroups.some((group) => group.id === judge.groupId));
+				await app.wrpcClient.essential.updateEssentialData.mutation(merged);
+				if (newTeamData.length > 0) {
+					await app.wrpcClient.team.updateAllTeamData.mutation(
+						newTeamData.map((team) => ({
+							id: team.id,
+							notebookLink: team.notebookLink,
+							hasInnovateAwardSubmissionForm: team.hasInnovateAwardSubmissionForm,
+							notebookDevelopmentStatus: team.notebookDevelopmentStatus,
+							hasSeasonSummary: team.hasSeasonSummary,
+							absent: team.absent
+						}))
+					);
+				}
 
-				await app.wrpcClient.judge.updateAllJudges.mutation([...newJudges, ...judges]);
+				const mergedJudges = mergeJudges({
+					opened: openedJudges,
+					draft: judges,
+					live: app.getAllJudges(),
+					groupIds: new Set(merged.judgeGroups.map((group) => group.id))
+				});
+				if (mergedJudges) {
+					await app.wrpcClient.judge.updateAllJudges.mutation(mergedJudges);
+				}
 
 				AppUI.appPhase = 'workspace';
 

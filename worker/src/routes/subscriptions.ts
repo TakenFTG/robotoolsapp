@@ -1,5 +1,5 @@
-import { eq, and } from 'drizzle-orm';
-import { subscriptions } from '../db/schema';
+import { eq, and, inArray, isNull } from 'drizzle-orm';
+import { judgeGroups, subscriptions } from '../db/schema';
 import type { DatabaseOrTransaction } from '../server-router';
 import type { RouterProxy } from '@robotools.app/wrpc/server';
 import type { ClientRouter } from '../client-router';
@@ -7,24 +7,46 @@ import { transaction } from '../utils';
 
 export type ClientSource = { getClient: (clientId: string) => RouterProxy<ClientRouter> };
 
+/**
+ * One row per client and topic.
+ *
+ * The primary key does not enforce that here: SQLite treats every null judgeGroupId as
+ * different, so subscribing again would add a second row and deliver everything twice.
+ */
 export async function subscribeTopic(db: DatabaseOrTransaction, clientId: string, topic: string) {
+	await db
+		.delete(subscriptions)
+		.where(and(eq(subscriptions.id, clientId), eq(subscriptions.topic, topic), isNull(subscriptions.judgeGroupId)));
 	await db.insert(subscriptions).values({ id: clientId, topic }).onConflictDoNothing();
 }
 
+/**
+ * Subscribe a client to a topic for the given judge groups, skipping groups that no longer exist.
+ *
+ * A device can resubscribe with a group that was deleted a moment ago. Inserting that id
+ * breaks the foreign key and would fail the subscription for its other groups as well.
+ *
+ * Returns the ids that were subscribed, in the order asked for.
+ */
 export async function subscribeJudgeGroupTopic(
 	db: DatabaseOrTransaction,
 	clientId: string,
 	judgeGroupIds: string[],
 	topic: string,
 	exclusive: boolean
-) {
-	await transaction(db, async (tx) => {
+): Promise<string[]> {
+	return transaction(db, async (tx) => {
+		const existing = await tx.select({ id: judgeGroups.id }).from(judgeGroups).where(inArray(judgeGroups.id, judgeGroupIds));
+		const existingIds = new Set(existing.map((group) => group.id));
+		const presentIds = judgeGroupIds.filter((judgeGroupId) => existingIds.has(judgeGroupId));
+
 		if (exclusive) {
 			await unsubscribeTopic(tx, clientId, topic);
 		}
-		for (const judgeGroupId of judgeGroupIds) {
+		for (const judgeGroupId of presentIds) {
 			await tx.insert(subscriptions).values({ id: clientId, judgeGroupId, topic }).onConflictDoNothing();
 		}
+		return presentIds;
 	});
 }
 

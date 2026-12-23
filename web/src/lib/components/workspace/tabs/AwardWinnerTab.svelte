@@ -5,6 +5,8 @@
 	import type { AwardNomination } from '@robotools.app/protocol/src/rubric';
 	import { sortByTeamNumber } from '$lib/team.svelte';
 	import { getAwardWinners, groupAwardWinnersByTeamGroup } from '$lib/award.svelte';
+	import { fillPerformanceAwards, type PerformanceAwardProblem } from '$lib/performance-award-fill';
+	import { getPerformanceResults, getRobotEventsClient } from '$lib/robotevents-source';
 	import AwardWinnersReportDialog, { type TeamPresentationConfig } from './AwardWinnersReportDialog.svelte';
 
 	interface Props {
@@ -25,6 +27,87 @@
 
 	const allAwardWinners = $derived(getAwardWinners(allAwards, allFinalAwardNominations)); // award name -> team ids
 	const allAwardWinnersByTeamGroup = $derived(groupAwardWinnersByTeamGroup(allAwardWinners, allTeams)); // group id -> team id -> award names
+
+	const essentialData = $derived(app.getEssentialData());
+	const canFillFromVexEvents = $derived(!!essentialData?.robotEventsEventId && !!essentialData.divisionId);
+	let isFilling = $state(false);
+
+	function describeProblem(problem: PerformanceAwardProblem): string {
+		const award = problem.awardName;
+		if (problem.kind === 'no_result') {
+			return m.fill_performance_awards_no_result({ award });
+		}
+		if (problem.kind === 'series_tie') {
+			const teams = problem.alliances.map((alliance) => alliance.join(' & ')).join(' vs ');
+			const series = {
+				final: m.fill_performance_awards_final,
+				semifinal: m.fill_performance_awards_semifinal,
+				quarterfinal: m.fill_performance_awards_quarterfinal
+			}[problem.round]({ instance: problem.instance });
+			return m.fill_performance_awards_series_tie({ award, series, teams });
+		}
+		const teams = problem.teamNumbers.join(', ');
+		if (problem.kind === 'count') {
+			return m.fill_performance_awards_count({ award, teams, winnersCount: problem.winnersCount });
+		}
+		return problem.kind === 'missing_team'
+			? m.fill_performance_awards_missing_team({ award, teams })
+			: m.fill_performance_awards_skills_tie({ award, teams });
+	}
+
+	async function fillFromVexEvents() {
+		if (!essentialData?.robotEventsEventId || !essentialData.divisionId || isFilling) return;
+
+		isFilling = true;
+		try {
+			const { program, robotEventsEventId, divisionId } = essentialData;
+			const results = await getPerformanceResults(getRobotEventsClient(), program, robotEventsEventId, divisionId);
+			const teamIds = new Map(allSortedTeams.map((team) => [team.number, team.id]));
+			const { fills, problems } = fillPerformanceAwards({
+				...results,
+				awards: allPerformanceAwards,
+				roomTeamNumbers: new Set(teamIds.keys())
+			});
+
+			const notFilled = problems.map(describeProblem).join('\n');
+			if (fills.length === 0) {
+				await dialogs.showAlert({
+					title: m.fill_performance_awards(),
+					message: [m.fill_performance_awards_none(), notFilled].filter(Boolean).join('\n\n'),
+					confirmText: 'OK',
+					confirmButtonClass: 'primary'
+				});
+				return;
+			}
+
+			const winners = fills.map((fill) => `${fill.awardName}: ${fill.teamNumbers.join(', ')}`).join('\n');
+			const confirmed = await dialogs.showConfirmation({
+				title: m.fill_performance_awards(),
+				message: [
+					m.fill_performance_awards_confirm({ winners }),
+					notFilled && m.fill_performance_awards_not_filled({ problems: notFilled })
+				]
+					.filter(Boolean)
+					.join('\n\n'),
+				confirmText: m.fill_performance_awards_save(),
+				cancelText: m.cancel(),
+				confirmButtonClass: 'primary'
+			});
+			if (!confirmed) return;
+
+			for (const { awardName, teamNumbers } of fills) {
+				await app.wrpcClient.judging.updateFinalRankings.mutation({
+					awardName,
+					nominations: teamNumbers.map((teamNumber) => ({ teamId: teamIds.get(teamNumber)!, judgeGroupId: null }))
+				});
+			}
+		} catch (error) {
+			console.error('Failed to fill performance awards:', error);
+			app.addErrorNotice(m.fill_performance_awards_failed({ error: error instanceof Error ? error.message : String(error) }));
+		} finally {
+			isFilling = false;
+		}
+	}
 
 	async function updateInputFinalRankings(awardName: string, position: number, teamId: string) {
 		try {
@@ -109,7 +192,14 @@
 
 		<!-- Performance Awards -->
 		<div class="rounded-lg bg-white p-6 shadow-sm">
-			<h2 class="mb-2 text-xl font-semibold text-gray-900">{m.performance_awards()}</h2>
+			<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+				<h2 class="text-xl font-semibold text-gray-900">{m.performance_awards()}</h2>
+				{#if canFillFromVexEvents && allPerformanceAwards.length > 0}
+					<button onclick={fillFromVexEvents} disabled={isFilling} class="primary tiny">
+						{isFilling ? m.fetching() : m.fill_performance_awards()}
+					</button>
+				{/if}
+			</div>
 			<p class="mb-6 text-sm text-gray-600">
 				{m.award_winner_tab_performance_awards_description()}
 			</p>

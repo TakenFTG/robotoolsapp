@@ -6,6 +6,13 @@ import { Client, type Division, type Event, type Grade, type TeamData, type VexE
 import { extractGroupFromTeamNumber, type TeamInfoAndData } from './team.svelte';
 import { getOfficialAwardOptionsList, type AwardOptions } from './award.svelte';
 import { getEventGradeLevelOptions } from './event.svelte';
+import {
+	usesFinalistRankings,
+	type EliminationMatch,
+	type EliminationRound,
+	type SkillsScore,
+	type TournamentResults
+} from './performance-award-fill';
 
 export type TeamLike = { number: string };
 
@@ -257,6 +264,68 @@ export async function getEventSkills(client: VexEventsClient, evtId: number): Pr
 		})
 		.filter((skill) => skill !== null)
 		.sort((a, b) => a.rank - b.rank);
+}
+
+const ELIMINATION_ROUNDS: Readonly<Record<number, EliminationRound>> = { 3: 'quarterfinal', 4: 'semifinal', 5: 'final' };
+
+/** What performance awards are decided from: how the division's tournament ended, and the event's skills standings. */
+export async function getPerformanceResults(
+	client: VexEventsClient,
+	program: Program,
+	evtId: number,
+	divisionId: number
+): Promise<{ tournament: TournamentResults; skills: SkillsScore[] }> {
+	const [tournament, skills] = await Promise.all([
+		usesFinalistRankings(program) ? getDivisionFinalists(client, evtId, divisionId) : getDivisionBracket(client, evtId, divisionId),
+		getEventSkillsScores(client, evtId)
+	]);
+	return { tournament, skills };
+}
+
+async function getDivisionFinalists(client: VexEventsClient, evtId: number, divisionId: number): Promise<TournamentResults> {
+	const result = await client.api.PaginatedGET('/events/{id}/divisions/{div}/finalistRankings', {
+		params: { path: { id: evtId, div: divisionId } }
+	});
+	if (result.error) throw new Error('Failed to get finalist rankings from VEX Events');
+
+	return {
+		finalists: result.data.flatMap(({ rank, team }) => (rank && team?.name ? [{ place: rank, teamNumber: team.name.trim() }] : []))
+	};
+}
+
+async function getDivisionBracket(client: VexEventsClient, evtId: number, divisionId: number): Promise<TournamentResults> {
+	const result = await client.api.PaginatedGET('/events/{id}/divisions/{div}/matches', {
+		params: { path: { id: evtId, div: divisionId } }
+	});
+	if (result.error) throw new Error('Failed to get matches from VEX Events');
+
+	// `scored` is no help here: finished events still report played matches as unscored.
+	const matches = result.data.flatMap((match): EliminationMatch[] => {
+		const round = ELIMINATION_ROUNDS[match.round];
+		if (!round) return [];
+		const alliances = match.alliances.map((alliance) => ({
+			score: alliance.score,
+			teamNumbers: alliance.teams.flatMap(({ team, sitting }) => (team?.name && !sitting ? [team.name.trim()] : []))
+		}));
+		return [{ round, instance: match.instance, matchnum: match.matchnum, alliances }];
+	});
+	return { matches };
+}
+
+/** Unlike getEventSkills, this includes teams with only driver runs or only programming runs. */
+async function getEventSkillsScores(client: VexEventsClient, evtId: number): Promise<SkillsScore[]> {
+	const result = await client.api.PaginatedGET('/events/{id}/skills', { params: { path: { id: evtId } } });
+	if (result.error) throw new Error('Failed to get skills from VEX Events');
+
+	const scores = new Map<string, SkillsScore>();
+	for (const { team, type, score, rank } of result.data) {
+		if (!team?.name || !rank || (type !== 'driver' && type !== 'programming')) continue;
+		// One row per kind of run, both carrying the team's overall rank.
+		const entry = scores.get(team.name) ?? { teamNumber: team.name, rank, totalScore: 0 };
+		entry.totalScore += score ?? 0;
+		scores.set(team.name, entry);
+	}
+	return [...scores.values()];
 }
 
 export function filterTeamsByGrade(teams: Readonly<Readonly<TeamData>[]>, grade: Grade): TeamData[] {

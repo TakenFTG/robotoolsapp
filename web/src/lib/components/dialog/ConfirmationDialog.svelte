@@ -24,7 +24,7 @@
 	<h3 id="dialog-title" class="mb-4 text-headline-small text-on-surface">{dialog.title}</h3>
 
 	<!-- Message -->
-	<p id="dialog-message" class="mb-6 text-body-medium text-on-surface-variant">{dialog.message}</p>
+	<p id="dialog-message" class="mb-6 text-body-medium whitespace-pre-line text-on-surface-variant">{dialog.message}</p>
 
 	<!-- Buttons -->
 	<div class="flex justify-end gap-2">

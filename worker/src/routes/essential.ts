@@ -3,12 +3,22 @@ import { announceAudit, recordAudit } from '../audit/log';
 import { EssentialDataSchema, EventNicknameSchema } from '@robotools.app/protocol/src/event';
 import { z } from 'zod';
 import { DIVISION_LABEL_MAX_LENGTH } from '@robotools.app/protocol/src/group';
-import { awards, judgeGroups, judgeGroupsAssignedTeams, metadata, teams } from '../db/schema';
+import {
+	awards,
+	judgeGroups,
+	judgeGroupsAssignedTeams,
+	judgeGroupsReviewedTeams,
+	judgeGroupsSubmissionsCache,
+	metadata,
+	teams
+} from '../db/schema';
 import type { DatabaseOrTransaction, ServerContext } from '../server-router';
 import type { Award, AwardType } from '@robotools.app/protocol/src/award';
-import { eq, getTableColumns, sql, SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, ne, sql, SQL } from 'drizzle-orm';
 import type { TeamInfo } from '@robotools.app/protocol/src/team';
 import type { JudgeGroup } from '@robotools.app/protocol/src/judging';
+import type { SubmissionCache } from '@robotools.app/protocol/src/rubric';
+import { broadcastJudgeGroupTopic, type ClientSource } from './subscriptions';
 import type { SQLiteInsertValue, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { ClientRouter } from '../client-router';
 import type { WRPCRootObject } from '@robotools.app/wrpc/server';
@@ -105,7 +115,94 @@ export async function getEssentialData(db: DatabaseOrTransaction): Promise<Essen
 	});
 }
 
-export async function updateEssentialData(db: DatabaseOrTransaction, essentialData: EssentialData): Promise<void> {
+/** Judging records that followed a team to its new judge group, for announceMovedSubmissions. */
+export interface MovedSubmissions {
+	/** The rows as they now stand, each with the group it came from. */
+	submissions: { from: string; cache: SubmissionCache }[];
+	reviewedTeams: { from: string; to: string; teamId: string }[];
+}
+
+/**
+ * Take a team's submission records along when it moves to another judge group.
+ *
+ * Only for teams whose assignment changed, and only the rows held by the group they left:
+ * a second interview by some other group is that group's work and stays with it. A team that
+ * was in no group has no group to have left, so whatever it has comes along. Moving a team
+ * can take two saves, one to take it out and one to put it back.
+ *
+ * Run before old groups are deleted, because deleting a group cascades to these rows.
+ */
+async function moveSubmissions(tx: DatabaseOrTransaction, values: JudgeGroup[]): Promise<MovedSubmissions> {
+	const moved: MovedSubmissions = { submissions: [], reviewedTeams: [] };
+	const previousGroups = new Map((await tx.select().from(judgeGroupsAssignedTeams)).map((row) => [row.teamId, row.judgeGroupId]));
+
+	for (const { id: to, assignedTeams } of values) {
+		for (const teamId of assignedTeams) {
+			const previous = previousGroups.get(teamId);
+			if (previous === to) {
+				continue;
+			}
+
+			const cacheRows = and(
+				eq(judgeGroupsSubmissionsCache.teamId, teamId),
+				previous ? eq(judgeGroupsSubmissionsCache.judgeGroupId, previous) : ne(judgeGroupsSubmissionsCache.judgeGroupId, to)
+			);
+			const caches = (await tx.select().from(judgeGroupsSubmissionsCache).where(cacheRows)) as SubmissionCache[];
+			if (caches.length > 0) {
+				await tx.update(judgeGroupsSubmissionsCache).set({ judgeGroupId: to }).where(cacheRows);
+				moved.submissions.push(...caches.map((cache) => ({ from: cache.judgeGroupId, cache: { ...cache, judgeGroupId: to } })));
+			}
+
+			const reviewedRows = and(
+				eq(judgeGroupsReviewedTeams.teamId, teamId),
+				previous ? eq(judgeGroupsReviewedTeams.judgeGroupId, previous) : ne(judgeGroupsReviewedTeams.judgeGroupId, to)
+			);
+			const reviewed = await tx.select().from(judgeGroupsReviewedTeams).where(reviewedRows);
+			if (reviewed.length > 0) {
+				await tx.delete(judgeGroupsReviewedTeams).where(reviewedRows);
+				await tx.insert(judgeGroupsReviewedTeams).values({ judgeGroupId: to, teamId }).onConflictDoNothing();
+				moved.reviewedTeams.push(...reviewed.map((row) => ({ from: row.judgeGroupId, to, teamId })));
+			}
+		}
+	}
+
+	return moved;
+}
+
+/**
+ * Tell both groups about submissions that changed hands.
+ *
+ * Removals go first and are waited for: a Judge Advisor's device follows every group and
+ * files a submission under its id alone, so a removal arriving last would drop the row.
+ */
+export async function announceMovedSubmissions(db: DatabaseOrTransaction, source: ClientSource, moved: MovedSubmissions): Promise<void> {
+	try {
+		for (const { from, cache } of moved.submissions) {
+			const submissionId = cache.tiId ?? cache.enrId ?? cache.tnId;
+			if (submissionId) {
+				await broadcastJudgeGroupTopic(db, from, 'submissions', source, async (client) =>
+					client.onSubmissionRemoved.mutation({ judgeGroupId: from, teamId: cache.teamId, submissionId })
+				);
+			}
+			await broadcastJudgeGroupTopic(db, cache.judgeGroupId, 'submissions', source, async (client) =>
+				client.onSubmissionCacheUpdate.mutation(cache)
+			);
+		}
+		for (const { from, to, teamId } of moved.reviewedTeams) {
+			await broadcastJudgeGroupTopic(db, from, 'reviewedTeams', source, async (client) =>
+				client.onReviewedTeamRemoved.mutation({ judgeGroupId: from, teamId })
+			);
+			await broadcastJudgeGroupTopic(db, to, 'reviewedTeams', source, async (client) =>
+				client.onReviewedTeamsUpdate.mutation({ judgeGroupId: to, teamId })
+			);
+		}
+	} catch (error) {
+		// The move is already saved, and devices reload these lists when they reconnect.
+		console.error('Failed to announce moved submissions:', error);
+	}
+}
+
+export async function updateEssentialData(db: DatabaseOrTransaction, essentialData: EssentialData): Promise<MovedSubmissions> {
 	const buildConflictUpdateColumns = <T extends SQLiteTable, Q extends keyof T['_']['columns']>(table: T, columns: Q[]) => {
 		const cls = getTableColumns(table);
 		return columns.reduce(
@@ -164,16 +261,7 @@ export async function updateEssentialData(db: DatabaseOrTransaction, essentialDa
 		}
 	}
 
-	async function updateInsertAndDeleteJudgeGroups(tx: DatabaseOrTransaction, values: JudgeGroup[]) {
-		// Use for loop instead of bulk insert/delete to avoid SQLite error
-		// See: https://github.com/drizzle-team/drizzle-orm/issues/2479
-		const allJudgeGroups = await tx.select().from(judgeGroups);
-		for (const v of allJudgeGroups) {
-			if (!values.some((v2) => v2.id === v.id)) {
-				await tx.delete(judgeGroups).where(eq(judgeGroups.id, v.id));
-			}
-		}
-
+	async function updateInsertAndDeleteJudgeGroups(tx: DatabaseOrTransaction, values: JudgeGroup[]): Promise<MovedSubmissions> {
 		for (const v of values) {
 			await tx
 				.insert(judgeGroups)
@@ -182,6 +270,18 @@ export async function updateEssentialData(db: DatabaseOrTransaction, essentialDa
 					target: [judgeGroups.id],
 					set: buildConflictUpdateColumns(judgeGroups, ['id', 'name'])
 				});
+		}
+
+		// New groups must exist before submissions move into them, and old ones must still exist.
+		const moved = await moveSubmissions(tx, values);
+
+		// Use for loop instead of bulk insert/delete to avoid SQLite error
+		// See: https://github.com/drizzle-team/drizzle-orm/issues/2479
+		const allJudgeGroups = await tx.select().from(judgeGroups);
+		for (const v of allJudgeGroups) {
+			if (!values.some((v2) => v2.id === v.id)) {
+				await tx.delete(judgeGroups).where(eq(judgeGroups.id, v.id));
+			}
 		}
 
 		const assignedTeams = values.flatMap((v) => v.assignedTeams.map((t) => ({ judgeGroupId: v.id, teamId: t })));
@@ -194,9 +294,9 @@ export async function updateEssentialData(db: DatabaseOrTransaction, essentialDa
 		for (let i = 0; i < assignedTeams.length; i++) {
 			await tx.insert(judgeGroupsAssignedTeams).values({ ...assignedTeams[i], order: i });
 		}
-	}
 
-	// DISCUSS: Should we update cache?
+		return moved;
+	}
 
 	return transaction(db, async (tx) => {
 		// Metadata is replaced wholesale from EssentialData, which the client owns and which
@@ -228,7 +328,7 @@ export async function updateEssentialData(db: DatabaseOrTransaction, essentialDa
 		});
 		await updateInsertAndDeleteAwards(tx, essentialData.awards);
 		await updateInsertAndDeleteTeams(tx, essentialData.teamInfos);
-		await updateInsertAndDeleteJudgeGroups(tx, essentialData.judgeGroups);
+		return updateInsertAndDeleteJudgeGroups(tx, essentialData.judgeGroups);
 	});
 }
 
@@ -284,7 +384,7 @@ export function buildEssentialRoute(w: WRPCRootObject<object, ServerContext, Rec
 				broadcastDeviceListUpdate(ctx, session);
 			}
 
-			await updateEssentialData(ctx.db, input);
+			const moved = await updateEssentialData(ctx.db, input);
 			announceAudit(ctx.db, session, [
 				await recordAudit(ctx.db, ctx.auth, session, {
 					action: 'event_setup_changed',
@@ -308,6 +408,7 @@ export function buildEssentialRoute(w: WRPCRootObject<object, ServerContext, Rec
 			void readRoomState(ctx.db).then((message) => {
 				session.broadcast<ClientRouter>().onEventSetupUpdate.mutation(message);
 			});
+			void announceMovedSubmissions(ctx.db, session, moved);
 		}),
 
 		/**

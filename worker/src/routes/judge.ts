@@ -5,7 +5,7 @@ import { JudgeEmailSchema } from '@robotools.app/protocol/src/email';
 import { uuidv4 } from '@robotools.app/protocol/src/utils';
 import type { RoomState } from '@robotools.app/protocol/src/room';
 import { WRPCError } from '@robotools.app/wrpc/server/types';
-import { getEssentialData, getJudgeGroups, updateEssentialData } from './essential';
+import { announceMovedSubmissions, getEssentialData, getJudgeGroups, updateEssentialData } from './essential';
 import { getTeamData } from './team';
 import { getFinalAwardNominations } from './judging';
 import type { WRPCRootObject } from '@robotools.app/wrpc/server';
@@ -183,7 +183,7 @@ export function buildJudgeRoute(w: WRPCRootObject<object, ServerContext, Record<
 				);
 			}
 
-			await updateEssentialData(ctx.db, { ...essentialData, judgeGroups: input });
+			const moved = await updateEssentialData(ctx.db, { ...essentialData, judgeGroups: input });
 			announceAudit(ctx.db, session, [await recordAudit(ctx.db, ctx.auth, session, { action: 'judge_groups_changed' })]);
 
 			// Do not wait for the broadcast to complete
@@ -204,6 +204,7 @@ export function buildJudgeRoute(w: WRPCRootObject<object, ServerContext, Record<
 				.catch((error) => {
 					console.error('Failed to broadcast judge group update:', error);
 				});
+			void announceMovedSubmissions(ctx.db, session, moved);
 		}),
 
 		updateAllJudges: w.procedure.input(z.array(JudgeSchema)).mutation(async ({ ctx, input, session }) => {

@@ -62,7 +62,10 @@
 		volunteer_nominated: []
 	});
 
-	$effect(() => {
+	// A pre-effect, so the lists are filled in before the first render. As a plain effect it
+	// ran after it: each drop zone set itself up on an empty list, and the cards that then
+	// appeared could not be dragged. Same as the teams in JudgeSetupStep.
+	$effect.pre(() => {
 		let using = allAwardOptions;
 
 		if (using.length === 0) {

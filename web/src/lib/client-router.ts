@@ -75,7 +75,10 @@ export const clientRouter = buildClientRouter({
 			throw new Error('CRITICAL: This judge group is not subscribed to');
 		}
 
-		reviewedTeams.push(input.teamId);
+		// A team that moved group can arrive both here and in a fresh list.
+		if (!reviewedTeams.includes(input.teamId)) {
+			reviewedTeams.push(input.teamId);
+		}
 	},
 
 	onSubmissionCacheUpdate: (input) => {

@@ -189,7 +189,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			'Robot Skills Champion',
 			['VIQRC', 'V5RC', 'VURC'],
 			['performance'],
-			['Elementary School', 'Middle School'],
+			['Elementary School', 'Middle School', 'High School', 'College'],
 			1,
 			false,
 			false,
@@ -200,7 +200,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			'Robot Skills 2nd Place',
 			['VIQRC', 'V5RC', 'VURC'],
 			['performance'],
-			['Elementary School', 'Middle School'],
+			['Elementary School', 'Middle School', 'High School', 'College'],
 			1,
 			false,
 			false,
@@ -211,7 +211,7 @@ export function getOfficialAwardOptionsList(program: Program, possibleGrades: Gr
 			'Robot Skills 3rd Place',
 			['VIQRC', 'V5RC', 'VURC'],
 			['performance'],
-			['Elementary School', 'Middle School'],
+			['Elementary School', 'Middle School', 'High School', 'College'],
 			1,
 			false,
 			false,
@@ -468,6 +468,8 @@ export function restoreAwardOptions(awards: Award[], officialAwards: AwardOption
 		for (let j = 0; j < officialAwards.length; j++) {
 			const o = officialAwards[j];
 			if (!x.includes(o.name)) {
+				// Not in the saved list, so it was turned off. Some start selected by default.
+				o.isSelected = false;
 				rtn.push(o);
 			}
 		}

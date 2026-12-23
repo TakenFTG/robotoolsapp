@@ -3,6 +3,7 @@ import {
 	AwardOptions,
 	getOfficialAwardOptionsList,
 	createCustomAwardOptions,
+	restoreAwardOptions,
 	requiresFullyDevelopedNotebook,
 	meetsAwardNotebookRequirement
 } from './award.svelte';
@@ -557,4 +558,34 @@ describe('Fully Developed notebook eligibility', () => {
 	it('meetsAwardNotebookRequirement skips notebook check when not required', () => {
 		expect(meetsAwardNotebookRequirement(judgesAward, 'not_submitted')).toBe(true);
 	});
+});
+
+describe('restoreAwardOptions', () => {
+	const grades: Grade[] = ['Middle School', 'High School'];
+	const saved = (names: string[]) => {
+		const options = getOfficialAwardOptionsList('V5RC', grades);
+		return names.map((name) => options.find((option) => option.name === name)!.generateAward());
+	};
+	const selected = (names: string[]) =>
+		restoreAwardOptions(saved(names), getOfficialAwardOptionsList('V5RC', grades), 'V5RC')
+			.filter((option) => option.isSelected)
+			.map((option) => option.name);
+
+	it('selects only the saved awards when they are in the official order', () => {
+		expect(selected(['Think Award', 'Build Award'])).toEqual(['Think Award', 'Build Award']);
+	});
+
+	it('selects only the saved awards when they were reordered', () => {
+		expect(selected(['Build Award', 'Think Award'])).toEqual(['Build Award', 'Think Award']);
+	});
+});
+
+it('offers the Robot Skills awards to high school and college events', () => {
+	for (const [program, grade] of [
+		['V5RC', 'High School'],
+		['VURC', 'College']
+	] as const) {
+		const champion = getOfficialAwardOptionsList(program, [grade]).find((award) => award.name === 'Robot Skills Champion');
+		expect(champion?.acceptedGrades).toContain(grade);
+	}
 });

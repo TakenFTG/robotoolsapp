@@ -4,6 +4,7 @@
 	import type { AwardOptions } from '$lib/award.svelte';
 	import RefreshIcon from '$lib/icon/RefreshIcon.svelte';
 	import { trimBlanks } from '$lib/text';
+	import { canLeaveImportStep, rosterStatusAfterImport, type RosterStatus } from '$lib/event-setup';
 	import {
 		getEventDivisionRankings,
 		getRobotEventsClient,
@@ -70,7 +71,12 @@
 	const trimmedRobotEventsSku = $derived(trimBlanks(inputRobotEventsSku ?? ''));
 	let importChoice = $state<ImportChoice>(null);
 
-	const canProceed = $derived(importMethod === 'manual' || importedData || (robotEventsSku && robotEventsEventId && divisionId));
+	let rosterStatus = $state<RosterStatus>('ready');
+
+	const canProceed = $derived(
+		importMethod === 'manual' ||
+			(canLeaveImportStep(rosterStatus, isImporting) && (importedData || (robotEventsSku && robotEventsEventId && divisionId)))
+	);
 
 	async function handleRobotEventsImport() {
 		if (isEditingEventSetup) {
@@ -138,7 +144,12 @@
 		}
 	}
 
-	async function handleUpdateTeams(newTeams: TeamInfoAndData[]) {
+	function handleUpdateTeams(newTeams: TeamInfoAndData[]) {
+		rosterStatus = rosterStatusAfterImport(newTeams.length, teams.length, isEditingEventSetup);
+		if (rosterStatus === 'kept') {
+			return;
+		}
+
 		// Reuse the id of the existing team if it exists, otherwise generate a new one
 		teams = newTeams.map((team) => {
 			const existingTeam = teams.find((t) => t.number === team.number);
@@ -184,6 +195,7 @@
 					})
 					.catch((error) => {
 						isImporting = false;
+						rosterStatus = 'failed';
 						console.error('Error getting event division rankings:', error);
 						dialogs.showConfirmation({
 							title: m.error_getting_event_teams_in_division(),
@@ -207,6 +219,7 @@
 			robotEventsEventId = null;
 			divisionId = null;
 			importedData = null;
+			rosterStatus = 'ready';
 		}
 	});
 </script>
@@ -317,6 +330,13 @@
 				<p class="mb-2 text-sm text-gray-600">{m.division()}</p>
 				<p>{m.division()} {divisionId}</p>
 			</div>
+		{/if}
+		{#if rosterStatus === 'kept'}
+			<p class="text-sm text-red-600" role="alert">{m.import_kept_current_teams()}</p>
+		{:else if rosterStatus === 'failed'}
+			<p class="text-sm text-red-600" role="alert">{m.import_teams_failed()}</p>
+		{:else if rosterStatus === 'empty' && !isImporting}
+			<p class="text-sm text-gray-600" role="status">{m.import_found_no_teams()}</p>
 		{/if}
 	{/if}
 

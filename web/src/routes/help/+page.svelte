@@ -423,8 +423,9 @@
 									eligibility badges.
 								</li>
 								<li>
-									<strong>Award winners</strong>: record the final results. <strong>Report</strong> gives a copyable list for the emcee. Enter
-									the winners into Tournament Manager before the ceremony.
+									<strong>Award winners</strong>: record the final results. <strong>Fill from VEX Events</strong> enters the performance
+									award winners for you to check. <strong>Report</strong> gives a copyable list for the emcee. Enter the winners into Tournament
+									Manager before the ceremony.
 								</li>
 							</ol>
 						</div>

@@ -148,6 +148,13 @@
 				} satisfies TeamInfoAndData;
 			});
 
+			// An empty file would otherwise delete every team, and their rubrics, on saving.
+			if (newTeams.length === 0) {
+				uploadSuccess = '';
+				uploadError = m.csv_has_no_teams();
+				return;
+			}
+
 			teams = newTeams;
 			uploadSuccess = m.successfully_imported_teams({ count: newTeams.length });
 			uploadError = '';
